@@ -4,8 +4,6 @@
 
 Multi-tenant operations platform for reselling businesses — inventory, marketplace listings, repricing, fulfillment, and analytics on one Laravel backend, with a Vue 3 web app and a Flutter warehouse scanner.
 
-> **Live demo:** _coming soon at [flipstack.app](https://flipstack.app) — read-only demo accounts for each role._
-
 <!-- hero screenshot: docs/images/dashboard.png -->
 
 ## Why it exists
