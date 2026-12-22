@@ -103,6 +103,19 @@ class Role extends Model
         return $query->where('is_active', true);
     }
 
+    /**
+     * Restrict to roles whose slug may be trusted for privilege checks: system roles (organization_id NULL),
+     * or any role whose slug no system role uses. A custom role that squats on a reserved slug
+     * ('admin', 'organization_owner', ...) therefore never matches a privileged slug check.
+     */
+    public function scopeTrustedSlug($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('roles.organization_id')
+                ->orWhereRaw('not exists (select 1 from "roles" as "system_roles" where "system_roles"."slug" = "roles"."slug" and "system_roles"."organization_id" is null and "system_roles"."deleted_at" is null)');
+        });
+    }
+
     public function scopeDefault($query)
     {
         return $query->where('is_default', true);

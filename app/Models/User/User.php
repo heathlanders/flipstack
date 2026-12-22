@@ -183,7 +183,118 @@ class User extends Authenticatable implements MustVerifyEmail
             return $this->hasRole('super_admin');
         }
 
-        return (int) $role->level <= $this->highestRoleLevel();
+        if ((int) $role->level > $this->highestRoleLevel()) {
+            return false;
+        }
+
+        // Nobody hands out permissions they do not hold themselves (custom roles carry arbitrary permission sets)
+        return $this->ungrantablePermissions($role->permissions ?? []) === [];
+    }
+
+    /**
+     * Permissions that only a holder may hand on. '*' is super_admin only. For owner/admin, hasPermission() is
+     * true for everything within their organization, except these keys, which they must hold explicitly:
+     * 'roles.edit_system' rewrites roles shared by every tenant and 'admin.access' opens the admin area.
+     */
+    public const RESTRICTED_PERMISSIONS = ['*', 'roles.edit_system', 'admin.access'];
+
+    public function canGrantPermission(string $permission): bool
+    {
+        if ($this->hasRole('super_admin')) {
+            return true;
+        }
+
+        if ($permission === '*') {
+            return false;
+        }
+
+        if (in_array($permission, self::RESTRICTED_PERMISSIONS, true)) {
+            return in_array($permission, $this->getEffectivePermissions(), true);
+        }
+
+        return $this->hasPermission($permission);
+    }
+
+    /**
+     * The subset of $permissions this user may not hand on.
+     *
+     * @return array<int, string>
+     */
+    public function ungrantablePermissions(array $permissions): array
+    {
+        return array_values(array_filter(
+            array_unique($permissions),
+            fn ($permission) => ! is_string($permission) || ! $this->canGrantPermission($permission)
+        ));
+    }
+
+    /**
+     * Whether this user may act on (edit, reset the password of, deactivate, delete) $target: same organization
+     * and the target does not outrank them. Equal level is allowed; super_admin may manage anybody in the org.
+     * Callers decide separately what self-service is allowed.
+     */
+    public function canManageUser(User $target): bool
+    {
+        if ($this->organization_id === null || (int) $target->organization_id !== (int) $this->organization_id) {
+            return false;
+        }
+
+        if ($this->hasRole('super_admin')) {
+            return true;
+        }
+
+        return $target->highestRoleLevel() <= $this->highestRoleLevel();
+    }
+
+    /**
+     * Why $requested cannot become $target's direct permissions, or null when allowed (or unchanged).
+     * Never your own; needs roles.assign_users; never a user who outranks you; additions must be known keys
+     * ($knownKeys) that you hold yourself ('*' only for super_admin). Removals are always fine.
+     */
+    public function permissionChangeError(User $target, array $requested, array $knownKeys): ?string
+    {
+        $requested = array_values(array_unique($requested));
+        $current = array_values(array_unique($target->permissions ?? []));
+        $added = array_values(array_diff($requested, $current));
+
+        if ($added === [] && array_diff($current, $requested) === []) {
+            return null;
+        }
+
+        if ($this->id === $target->id) {
+            return 'You cannot change your own permissions.';
+        }
+
+        if (! $this->hasPermission('roles.assign_users')) {
+            return 'You do not have permission to change user permissions.';
+        }
+
+        if (! $this->canManageUser($target)) {
+            return 'You cannot change the permissions of a user who outranks you.';
+        }
+
+        foreach ($added as $permission) {
+            $known = is_string($permission) && (in_array($permission, $knownKeys, true) || ($permission === '*' && $this->hasRole('super_admin')));
+            if (! $known) {
+                return 'Unknown permission requested.';
+            }
+        }
+
+        if ($this->ungrantablePermissions($added) !== []) {
+            return 'You cannot grant a permission you do not hold yourself.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Replace the roles this user holds in their own organization with $role. Roles pivoted to other
+     * organizations are left alone.
+     */
+    public function replaceOrganizationRoles(Role $role): void
+    {
+        $this->roles()->wherePivot('organization_id', $this->organization_id)->detach();
+        $this->roles()->attach($role->id, ['organization_id' => $this->organization_id, 'team_id' => null]);
     }
 
     /**
@@ -213,7 +324,8 @@ class User extends Authenticatable implements MustVerifyEmail
             return 'You cannot change the role of a user who outranks you.';
         }
 
-        if ($newRole->slug !== 'organization_owner' && $target->hasRole('organization_owner') && ! $target->hasOtherOrganizationOwner()) {
+        $staysOwner = $newRole->slug === 'organization_owner' && $newRole->organization_id === null;
+        if (! $staysOwner && $target->isLastActiveOrganizationOwner()) {
             return 'This is the last organization owner; assign another owner first.';
         }
 
@@ -221,15 +333,50 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * Whether another user in the same organization holds the organization_owner role.
+     * Active, non-deleted users holding the SYSTEM organization_owner role in $organizationId.
+     */
+    protected static function activeOwnersQuery(int $organizationId)
+    {
+        return static::query()
+            ->where('users.organization_id', $organizationId)
+            ->where('users.is_active', true)
+            ->whereHas('roles', fn ($q) => $q->where('roles.slug', 'organization_owner')
+                ->whereNull('roles.organization_id')
+                ->where('user_roles.organization_id', $organizationId));
+    }
+
+    /**
+     * Whether another ACTIVE, non-deleted user in the same organization holds the organization_owner role.
      */
     public function hasOtherOrganizationOwner(): bool
     {
-        return self::where('organization_id', $this->organization_id)
-            ->where('id', '!=', $this->id)
-            ->whereHas('roles', fn ($q) => $q->where('slug', 'organization_owner')
-                ->where('user_roles.organization_id', $this->organization_id))
-            ->exists();
+        return $this->organization_id !== null
+            && static::activeOwnersQuery((int) $this->organization_id)->where('users.id', '!=', $this->id)->exists();
+    }
+
+    /**
+     * Whether this user is the only active organization owner of their organization, i.e. removing, demoting
+     * or deactivating them (or moving them elsewhere) would leave the organization without one.
+     *
+     * With $lock = true the organization's owner rows are locked FOR UPDATE (call inside DB::transaction) and the
+     * count is re-read in a fresh statement, so two owners demoting each other concurrently serialize and the
+     * second one sees the first one's committed change.
+     */
+    public function isLastActiveOrganizationOwner(bool $lock = false): bool
+    {
+        if ($this->organization_id === null) {
+            return false;
+        }
+
+        $organizationId = (int) $this->organization_id;
+
+        if ($lock) {
+            static::activeOwnersQuery($organizationId)->orderBy('users.id')->lockForUpdate()->pluck('users.id');
+        }
+
+        $ids = static::activeOwnersQuery($organizationId)->pluck('users.id');
+
+        return $ids->contains($this->id) && $ids->count() === 1;
     }
 
     public function removeRole(Role $role, ?int $organizationId = null): void
@@ -310,7 +457,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'role_id' => $role->id,
             'joined_at' => now(),
             'is_active' => true,
-            'permissions' => $permissions,
+            'permissions' => json_encode($permissions), // pivot rows are not cast
         ]);
 
         $this->logActivity('team_joined', "Joined team: {$team->name}", [
@@ -428,6 +575,7 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         // Try exact match first (team-specific role)
         $role = $this->roles()
+            ->trustedSlug()
             ->wherePivot('organization_id', $this->organization_id)
             ->wherePivot('team_id', $this->current_team_id)
             ->first();
@@ -435,6 +583,7 @@ class User extends Authenticatable implements MustVerifyEmail
         // Fallback: organization-wide role (team_id = null)
         if (! $role) {
             $role = $this->roles()
+                ->trustedSlug()
                 ->wherePivot('organization_id', $this->organization_id)
                 ->wherePivot('team_id', null)
                 ->first();
@@ -443,6 +592,7 @@ class User extends Authenticatable implements MustVerifyEmail
         // Last resort: any role for organization
         if (! $role) {
             $role = $this->roles()
+                ->trustedSlug()
                 ->wherePivot('organization_id', $this->organization_id)
                 ->first();
         }
@@ -682,6 +832,7 @@ class User extends Authenticatable implements MustVerifyEmail
         // Check for team-specific role first
         if ($teamId) {
             $hasRole = $this->roles()
+                ->trustedSlug()
                 ->where('slug', $role)
                 ->wherePivot('organization_id', $organizationId)
                 ->wherePivot('team_id', $teamId)
@@ -694,6 +845,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
         // Check for organization-wide role
         $hasRole = $this->roles()
+            ->trustedSlug()
             ->where('slug', $role)
             ->wherePivot('organization_id', $organizationId)
             ->wherePivot('team_id', null)

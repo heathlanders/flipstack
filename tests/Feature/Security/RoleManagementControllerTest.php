@@ -269,4 +269,75 @@ class RoleManagementControllerTest extends TestCase
         $this->actingAs($this->users['organization_owner'])->get(route('roles.show', $this->ownRole))->assertOk();
         $this->actingAs($this->users['organization_owner'])->get(route('roles.show', $this->systemRole('buyer')))->assertOk();
     }
+
+    // ------------------------------------------------------------------ permission ceiling, can_edit
+
+    private function roleManager(array $permissions = ['roles.view', 'roles.create', 'roles.edit', 'roles.manage_permissions', 'inventory.view']): User
+    {
+        $role = Role::create(['name' => 'Role Manager', 'slug' => 'role-manager', 'organization_id' => $this->org->id, 'permissions' => $permissions, 'level' => 300, 'is_active' => true, 'is_default' => false, 'is_system' => false]);
+        $user = User::factory()->create(['organization_id' => $this->org->id, 'current_team_id' => $this->team->id, 'is_active' => true]);
+        $user->roles()->attach($role->id, ['organization_id' => $this->org->id, 'team_id' => null]);
+        $this->team->users()->attach($user->id, ['role' => 'member']);
+        \App\Models\System\OnboardingProgress::create([
+            'user_id' => $user->id, 'organization_id' => $this->org->id, 'started_at' => now()->subHour(),
+            'completed_at' => now(), 'current_step' => 'completed', 'steps_completed' => ['welcome'],
+        ]);
+
+        return $user;
+    }
+
+    public function test_a_role_cannot_be_created_with_permissions_the_creator_lacks(): void
+    {
+        $manager = $this->roleManager();
+
+        $this->actingAs($manager)->post(route('roles.store'), $this->payload(['permissions' => ['inventory.view', 'billing.manage']]))
+            ->assertSessionHasErrors('permissions');
+        $this->assertDatabaseMissing('roles', ['name' => 'Floor Lead']);
+
+        $this->actingAs($manager)->post(route('roles.store'), $this->payload(['permissions' => ['inventory.view']]))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('roles', ['name' => 'Floor Lead']);
+    }
+
+    public function test_role_permissions_cannot_be_raised_above_the_editors_own(): void
+    {
+        $manager = $this->roleManager();
+
+        $this->actingAs($manager)->put(route('roles.update', $this->ownRole), $this->payload(['name' => 'Own Custom', 'permissions' => ['inventory.view', 'users.delete']]))
+            ->assertSessionHasErrors('permissions');
+        $this->assertSame(['inventory.view'], $this->ownRole->fresh()->permissions);
+
+        $this->actingAs($manager)->put(route('roles.update-permissions', $this->ownRole), ['permissions' => ['inventory.view', 'users.delete']])
+            ->assertSessionHasErrors('permissions');
+        $this->assertSame(['inventory.view'], $this->ownRole->fresh()->permissions);
+    }
+
+    public function test_admin_cannot_hand_a_role_roles_edit_system_or_wildcard(): void
+    {
+        foreach (['roles.edit_system', '*'] as $perm) {
+            $this->actingAs($this->users['admin'])->post(route('roles.store'), $this->payload(['permissions' => [$perm]]))
+                ->assertSessionHasErrors('permissions.0');
+        }
+        $this->assertDatabaseMissing('roles', ['name' => 'Floor Lead']);
+    }
+
+    public function test_can_edit_in_the_index_matches_the_edit_role_gate(): void
+    {
+        foreach (['organization_owner', 'admin'] as $slug) {
+            $actor = $this->users[$slug];
+            $this->actingAs($actor)->get(route('roles.index', ['per_page' => 100]))
+                ->assertOk()
+                ->assertInertia(function ($page) use ($actor, $slug) {
+                    $rows = $page->toArray()['props']['roles']['data'];
+                    $this->assertNotEmpty($rows);
+                    foreach ($rows as $row) {
+                        $this->assertSame(
+                            \Illuminate\Support\Facades\Gate::forUser($actor)->allows('edit-role', Role::find($row['id'])),
+                            $row['can_edit'],
+                            "[$slug] can_edit for role [{$row['slug']}] must follow the edit-role gate"
+                        );
+                    }
+                });
+        }
+    }
 }

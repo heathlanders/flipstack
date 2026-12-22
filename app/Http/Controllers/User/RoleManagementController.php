@@ -71,7 +71,7 @@ class RoleManagementController extends Controller
                 'permissions' => $role->permissions ?? [],
                 'user_count' => $userCount,
                 'created_at' => $role->created_at->diffForHumans(),
-                'can_edit' => $role->organization_id === $organization->id || auth()->user()->hasPermission('roles.edit_system'),
+                'can_edit' => \Illuminate\Support\Facades\Gate::forUser(auth()->user())->allows('edit-role', $role),
                 'can_delete' => $role->organization_id === $organization->id && ! $role->is_default && $userCount === 0,
             ];
         });
@@ -127,6 +127,7 @@ class RoleManagementController extends Controller
         ]);
 
         $this->assertNameNotReserved($request->name);
+        $this->assertPermissionsGrantable($request->user(), $request->permissions ?? []);
 
         try {
             $user = $request->user();
@@ -259,6 +260,7 @@ class RoleManagementController extends Controller
         if ($role->organization_id !== null) {
             $this->assertNameNotReserved($request->name);
         }
+        $this->assertPermissionsGrantable($request->user(), $request->permissions ?? [], $role->permissions ?? []);
 
         try {
             $oldPermissions = $role->permissions ?? [];
@@ -365,6 +367,7 @@ class RoleManagementController extends Controller
 
             // Resolve permission dependencies
             $resolvedPermissions = $this->resolvePermissionDependencies($newPermissions);
+            $this->assertPermissionsGrantable($request->user(), $resolvedPermissions, $oldPermissions);
 
             $role->update([
                 'permissions' => $resolvedPermissions,
@@ -382,8 +385,25 @@ class RoleManagementController extends Controller
 
             return back()->with('success', 'Role permissions updated successfully!');
 
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return back()->withErrors(['error' => 'Failed to update permissions.']);
+        }
+    }
+
+    /**
+     * A role may only gain permissions its editor holds (super_admin exempt). Permissions the role already
+     * carries may stay, so an editor with fewer rights cannot be forced to strip them.
+     */
+    private function assertPermissionsGrantable(User $editor, array $permissions, array $existing = []): void
+    {
+        $added = array_values(array_diff($permissions, $existing));
+
+        if ($editor->ungrantablePermissions($added) !== []) {
+            throw ValidationException::withMessages([
+                'permissions' => 'You cannot give a role permissions you do not hold yourself.',
+            ]);
         }
     }
 

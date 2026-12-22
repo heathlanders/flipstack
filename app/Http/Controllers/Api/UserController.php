@@ -9,6 +9,7 @@ use App\Models\User\User;
 use App\Models\User\UserActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
@@ -22,6 +23,23 @@ class UserController extends Controller
                 'success' => false,
                 'message' => 'No organization associated with this account.',
             ], 422));
+    }
+
+    /**
+     * The api.permission route middleware is soft (log-only) unless MOBILE_AUTHZ_ENFORCE is set, so every
+     * state-changing action re-checks the permission here.
+     */
+    private function deny(string $message): JsonResponse
+    {
+        return response()->json(['success' => false, 'message' => $message], 403);
+    }
+
+    private function lastOwnerResponse(): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'message' => 'This is the last active organization owner; make another user an owner first.',
+        ], 422);
     }
 
     public function index(Request $request): JsonResponse
@@ -81,7 +99,11 @@ class UserController extends Controller
         ]);
 
         $user = $request->user();
-        $organizationId = $this->resolveOrganizationId($user);
+        $organizationId = $this->organizationId($request);
+
+        if (! $user->hasPermission('users.create')) {
+            return $this->deny('You do not have permission to create users.');
+        }
 
         // No handing out a role above your own, super_admin, or another organization's role
         if ($request->filled('role_id') && ! $user->canGrantRole(Role::findOrFail($request->role_id))) {
@@ -110,7 +132,7 @@ class UserController extends Controller
                     $newUser,
                     ['role_id' => (int) $request->role_id, 'source' => 'mobile'],
                     'warning',
-                    'user',
+                    'security',
                     $user,
                 );
             }
@@ -163,27 +185,55 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 
+        if (! $currentUser->hasPermission('users.edit')) {
+            return $this->deny('You do not have permission to edit users.');
+        }
+
+        $isSelf = $currentUser->id === $user->id;
+        if (! $isSelf && ! $currentUser->canManageUser($user)) {
+            return $this->deny('You cannot manage a user who outranks you.');
+        }
+
+        if ($isSelf && $request->has('is_active') && ! $request->boolean('is_active')) {
+            return response()->json(['success' => false, 'message' => 'You cannot deactivate yourself.'], 422);
+        }
+
         $roleChange = null;
+        $newRole = null;
         if ($request->filled('role_id')) {
             $newRole = Role::findOrFail($request->role_id);
             $roleChange = ['from' => $user->getPrimaryRole(), 'to' => $newRole->slug, 'role_id' => $newRole->id];
             $unchanged = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all() === [(int) $newRole->id];
 
             if (! $unchanged && ($error = $currentUser->roleChangeError($user, $newRole))) {
-                return response()->json(['success' => false, 'message' => $error], 403);
+                return $this->deny($error);
             }
             if ($unchanged) {
                 $roleChange = null;
             }
         }
 
-        try {
-            $user->update($request->only(['name', 'email', 'is_active']));
+        $deactivating = $request->has('is_active') && ! $request->boolean('is_active') && $user->is_active;
 
-            if ($request->filled('role_id')) {
-                $user->roles()->syncWithPivotValues([$request->role_id], [
-                    'organization_id' => $organizationId,
-                ]);
+        try {
+            $blocked = DB::transaction(function () use ($request, $user, $newRole, $roleChange, $deactivating) {
+                // Re-checked under a lock so two owners cannot demote or deactivate each other concurrently
+                $demoting = $roleChange && ! ($newRole->slug === 'organization_owner' && $newRole->organization_id === null);
+                if (($deactivating || $demoting) && $user->isLastActiveOrganizationOwner(true)) {
+                    return true;
+                }
+
+                $user->update($request->only(['name', 'email', 'is_active']));
+
+                if ($roleChange) {
+                    $user->replaceOrganizationRoles($newRole);
+                }
+
+                return false;
+            });
+
+            if ($blocked) {
+                return $this->lastOwnerResponse();
             }
 
             if ($roleChange) {
@@ -193,7 +243,7 @@ class UserController extends Controller
                     $user,
                     ['previous_role' => $roleChange['from'], 'role' => $roleChange['to'], 'role_id' => $roleChange['role_id'], 'source' => 'mobile'],
                     'warning',
-                    'user',
+                    'security',
                     $currentUser,
                 );
             }
@@ -226,8 +276,37 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => 'Cannot delete yourself'], 422);
         }
 
+        if (! $currentUser->hasPermission('users.delete')) {
+            return $this->deny('You do not have permission to delete users.');
+        }
+
+        if (! $currentUser->canManageUser($user)) {
+            return $this->deny('You cannot delete a user who outranks you.');
+        }
+
         try {
-            $user->delete();
+            $blocked = DB::transaction(function () use ($user) {
+                if ($user->isLastActiveOrganizationOwner(true)) {
+                    return true;
+                }
+                $user->delete();
+
+                return false;
+            });
+
+            if ($blocked) {
+                return $this->lastOwnerResponse();
+            }
+
+            audit_event(
+                'user.deleted',
+                "Deleted user {$user->name}",
+                $user,
+                ['target_user_id' => $user->id, 'source' => 'mobile'],
+                'warning',
+                'user',
+                $currentUser,
+            );
 
             return response()->json([
                 'success' => true,
@@ -284,6 +363,10 @@ class UserController extends Controller
 
         if ($user->organization_id !== $organizationId) {
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
+        }
+
+        if ($currentUser->id !== $user->id && (! $currentUser->hasPermission('users.edit') || ! $currentUser->canManageUser($user))) {
+            return $this->deny('You cannot change the avatar of this user.');
         }
 
         try {

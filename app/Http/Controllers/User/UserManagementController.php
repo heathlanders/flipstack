@@ -230,6 +230,7 @@ class UserManagementController extends Controller
     public function edit(User $user)
     {
         $this->authorize('editUser', $user);
+        abort_unless(auth()->id() === $user->id || auth()->user()->canManageUser($user), 403, 'You cannot manage a user who outranks you.');
 
         return Inertia::render('Users/Edit', [
             'user' => [
@@ -271,6 +272,9 @@ class UserManagementController extends Controller
     {
         $this->authorize('editUser', $user);
 
+        $actor = $request->user();
+        $isSelf = $actor->id === $user->id;
+
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'unique:users,email,'.$user->id],
@@ -282,32 +286,64 @@ class UserManagementController extends Controller
             'timezone' => ['nullable', 'string'],
             'is_active' => ['boolean'],
             'permissions' => ['array'],
+            'permissions.*' => ['string'],
             'role_id' => ['nullable', 'exists:roles,id'],
         ]);
 
         $roleChange = null;
+        $newRole = null;
         if ($request->filled('role_id')) {
             $newRole = Role::find($request->role_id);
             $currentRole = $user->roles()->first();
 
             if (! $currentRole || $currentRole->id !== $newRole->id) {
-                if ($error = $request->user()->roleChangeError($user, $newRole)) {
+                if ($error = $actor->roleChangeError($user, $newRole)) {
                     throw ValidationException::withMessages(['role_id' => $error]);
                 }
                 $roleChange = ['from' => $currentRole?->slug, 'to' => $newRole->slug, 'role_id' => $newRole->id];
             }
         }
 
+        // Email, status, permissions and profile of somebody who outranks you are off limits
+        abort_unless($isSelf || $actor->canManageUser($user), 403, 'You cannot manage a user who outranks you.');
+
+        // Direct permissions are only touched when the request carries them, and only within what the editor may grant
+        $permissionChange = null;
+        $newPermissions = null;
+        if ($request->has('permissions')) {
+            $newPermissions = array_values(array_unique($request->input('permissions', [])));
+            if ($error = $actor->permissionChangeError($user, $newPermissions, array_keys($this->getAvailablePermissions()))) {
+                throw ValidationException::withMessages(['permissions' => $error]);
+            }
+            $old = $user->permissions ?? [];
+            $added = array_values(array_diff($newPermissions, $old));
+            $removed = array_values(array_diff($old, $newPermissions));
+            if ($added || $removed) {
+                $permissionChange = ['added' => $added, 'removed' => $removed];
+            }
+        }
+
+        // Nobody changes their own active flag here; omitting the field leaves it as it is
+        $isActive = $isSelf || ! $request->has('is_active') ? (bool) $user->is_active : (bool) $request->boolean('is_active');
+        $deactivating = $user->is_active && ! $isActive;
+
         try {
-            DB::transaction(function () use ($request, $user) {
+            DB::transaction(function () use ($request, $user, $isActive, $deactivating, $newRole, $roleChange, $newPermissions) {
+                // Re-checked under a lock so two owners cannot demote or deactivate each other concurrently
+                if ($deactivating && $user->isLastActiveOrganizationOwner(true)) {
+                    throw ValidationException::withMessages(['is_active' => 'This is the last active organization owner; make another user an owner first.']);
+                }
+                if ($roleChange && ! ($newRole->slug === 'organization_owner' && $newRole->organization_id === null) && $user->isLastActiveOrganizationOwner(true)) {
+                    throw ValidationException::withMessages(['role_id' => 'This is the last organization owner; assign another owner first.']);
+                }
+
                 $oldData = [
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->getPrimaryRole(),
                 ];
 
-                // Update user data
-                $user->update([
+                $attributes = [
                     'name' => $request->name,
                     'email' => $request->email,
                     'employee_id' => $request->employee_id,
@@ -316,27 +352,16 @@ class UserManagementController extends Controller
                     'hire_date' => $request->hire_date ? Carbon::parse($request->hire_date) : null,
                     'bio' => $request->bio,
                     'timezone' => $request->timezone ?? 'UTC',
-                    'is_active' => $request->is_active ?? true,
-                    'permissions' => $request->permissions ?? [],
-                ]);
+                    'is_active' => $isActive,
+                ];
+                if ($newPermissions !== null) {
+                    $attributes['permissions'] = $newPermissions;
+                }
+                $user->update($attributes);
 
-                // Update primary role if changed
-                if ($request->filled('role_id')) {
-                    $newRole = Role::find($request->role_id);
-                    $currentRole = $user->roles()->first();
-
-                    if (! $currentRole || $currentRole->id !== $newRole->id) {
-                        // Remove current role
-                        if ($currentRole) {
-                            $user->roles()->detach($currentRole->id);
-                        }
-
-                        // Add new role
-                        $user->roles()->attach($newRole->id, [
-                            'organization_id' => $user->organization_id,
-                            'team_id' => null,
-                        ]);
-                    }
+                // Replace the roles held in the user's own organization only
+                if ($roleChange) {
+                    $user->replaceOrganizationRoles($newRole);
                 }
 
                 // Log activity
@@ -361,17 +386,67 @@ class UserManagementController extends Controller
                     $user,
                     ['previous_role' => $roleChange['from'], 'role' => $roleChange['to'], 'role_id' => $roleChange['role_id'], 'source' => 'web'],
                     'warning',
-                    'user',
-                    $request->user(),
+                    'security',
+                    $actor,
+                );
+            }
+
+            if ($permissionChange) {
+                audit_event(
+                    'user.permissions.changed',
+                    "Changed direct permissions of {$user->name}",
+                    $user,
+                    $permissionChange + ['source' => 'web'],
+                    'warning',
+                    'security',
+                    $actor,
                 );
             }
 
             return redirect()->route('users.show', $user)
                 ->with('success', 'User updated successfully!');
 
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (\Exception $e) {
             return back()->withErrors(['error' => 'Failed to update user. Please try again.']);
         }
+    }
+
+    /**
+     * Delete (soft) a user
+     */
+    public function destroy(Request $request, User $user)
+    {
+        $this->authorize('delete-user', $user);
+
+        $actor = $request->user();
+        abort_unless($actor->id !== $user->id && $actor->canManageUser($user), 403, 'You cannot delete this user.');
+
+        $blocked = DB::transaction(function () use ($user) {
+            if ($user->isLastActiveOrganizationOwner(true)) {
+                return true;
+            }
+            $user->delete();
+
+            return false;
+        });
+
+        if ($blocked) {
+            return back()->withErrors(['error' => 'This is the last active organization owner; make another user an owner first.']);
+        }
+
+        audit_event(
+            'user.deleted',
+            "Deleted user {$user->name}",
+            $user,
+            ['target_user_id' => $user->id, 'source' => 'web'],
+            'warning',
+            'user',
+            $actor,
+        );
+
+        return redirect()->route('users.index')->with('success', 'User deleted.');
     }
 
     /**
@@ -382,7 +457,18 @@ class UserManagementController extends Controller
         $this->authorize('deactivateUser', $user);
 
         try {
-            $user->update(['is_active' => false]);
+            $blocked = DB::transaction(function () use ($user) {
+                if ($user->isLastActiveOrganizationOwner(true)) {
+                    return true;
+                }
+                $user->update(['is_active' => false]);
+
+                return false;
+            });
+
+            if ($blocked) {
+                return back()->withErrors(['error' => 'This is the last active organization owner; make another user an owner first.']);
+            }
 
             // Deactivate from all teams
             $user->userTeams()->updateExistingPivot($user->userTeams->pluck('id'), [
@@ -444,6 +530,18 @@ class UserManagementController extends Controller
                 'user_id' => $user->id,
             ]);
 
+            if ($request->user()->id !== $user->id) {
+                audit_event(
+                    'user.password.reset',
+                    "Reset the password of {$user->name}",
+                    $user,
+                    ['target_user_id' => $user->id, 'source' => 'web'],
+                    'warning',
+                    'security',
+                    $request->user(),
+                );
+            }
+
             return back()->with('success', 'Password reset successfully.');
 
         } catch (\Exception $e) {
@@ -477,7 +575,14 @@ class UserManagementController extends Controller
                 return back()->withErrors(['error' => 'User is already a member of this team.']);
             }
 
-            $team->addUser($user, $role);
+            if (! $request->user()->canGrantRole($role)) {
+                return back()->withErrors(['error' => 'You cannot assign a role above your own or outside your organization.']);
+            }
+
+            // user_teams is the membership table (team_user has no role_id / is_active / permissions columns)
+            if (! $user->joinTeam($team, $role)) {
+                return back()->withErrors(['error' => 'Could not add the user to this team.']);
+            }
 
             // Log activity
             $request->user()->logActivity('user_added_to_team', "Added {$user->name} to team: {$team->name}", [
@@ -571,11 +676,22 @@ class UserManagementController extends Controller
                 ->get();
 
             $count = 0;
+            $skipped = 0;
+            $actor = $request->user();
 
-            DB::transaction(function () use ($users, $request, &$count) {
+            DB::transaction(function () use ($users, $request, $actor, &$count, &$skipped) {
                 foreach ($users as $user) {
-                    // Don't allow bulk actions on self
-                    if ($user->id === auth()->id()) {
+                    // Don't allow bulk actions on self or on users who outrank the actor
+                    if ($user->id === $actor->id || ! $actor->canManageUser($user)) {
+                        $skipped++;
+
+                        continue;
+                    }
+
+                    // Never leave the organization without an active owner (locked, re-read after every change)
+                    if (in_array($request->action, ['deactivate', 'delete'], true) && $user->isLastActiveOrganizationOwner(true)) {
+                        $skipped++;
+
                         continue;
                     }
 
@@ -595,14 +711,20 @@ class UserManagementController extends Controller
                 }
 
                 // Log bulk action
-                auth()->user()->logActivity('bulk_user_action', "Performed bulk action: {$request->action} on {$count} users", [
+                $actor->logActivity('bulk_user_action', "Performed bulk action: {$request->action} on {$count} users", [
                     'action' => $request->action,
                     'user_count' => $count,
+                    'skipped' => $skipped,
                     'user_ids' => $request->user_ids,
                 ]);
             });
 
-            return back()->with('success', "Successfully {$request->action}d {$count} users.");
+            $message = "Successfully {$request->action}d {$count} users.";
+            if ($skipped) {
+                $message .= " Skipped {$skipped} you cannot manage (yourself, higher-ranked users, or the last owner).";
+            }
+
+            return back()->with('success', $message);
 
         } catch (\Exception $e) {
             return back()->withErrors(['error' => 'Failed to perform bulk action.']);

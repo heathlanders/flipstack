@@ -12,6 +12,7 @@ use App\Services\OrganizationService;
 use App\Services\UserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rules\Password;
@@ -499,10 +500,25 @@ class InvitationController extends Controller
                 return redirect()->route('onboarding.index')->with('success', 'Your organization has been created!');
             }
 
-            // Non-org-owner: add user to inviter's organization
-            $existingUser->update([
-                'organization_id' => $invitation->organization_id,
-            ]);
+            // Non-org-owner: add user to inviter's organization. Moving the last active owner out would orphan
+            // their current organization (checked under lock).
+            $wouldOrphan = DB::transaction(function () use ($existingUser, $invitation) {
+                if ($existingUser->organization_id !== null
+                    && (int) $existingUser->organization_id !== (int) $invitation->organization_id
+                    && $existingUser->isLastActiveOrganizationOwner(true)) {
+                    return true;
+                }
+
+                $existingUser->update([
+                    'organization_id' => $invitation->organization_id,
+                ]);
+
+                return false;
+            });
+
+            if ($wouldOrphan) {
+                return back()->withErrors(['error' => 'You are the last active owner of your current organization. Make another user an owner before joining a different organization.']);
+            }
 
             // Create personal team for the user in their new organization
             $personalTeam = Team::create([
@@ -513,13 +529,12 @@ class InvitationController extends Controller
             ]);
             $existingUser->update(['current_team_id' => $personalTeam->id]);
 
-            // Assign roles
-            foreach ($invitation->roles as $roleId) {
-                $role = Role::find($roleId);
-                if ($role) {
-                    $existingUser->assignRole($role, $invitation->organization_id);
-                }
+            // Assign roles, minus the ones the inviter can no longer grant
+            [$grantable, $dropped] = $this->userService->grantableInvitationRoles($invitation);
+            foreach ($grantable as $role) {
+                $existingUser->assignRole($role, $invitation->organization_id);
             }
+            $this->userService->auditDroppedInvitationRoles($invitation, $existingUser, $dropped);
 
             $invitation->accept();
 

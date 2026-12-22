@@ -98,6 +98,56 @@ class UserService
         return $invitation;
     }
 
+    /**
+     * The invited roles the inviter may STILL hand out. Invitations can be old: the inviter may have been demoted,
+     * deactivated, deleted or moved, and invitations created before the role ceiling existed carry unchecked roles.
+     * Roles that no longer pass are dropped (and the caller audits it).
+     *
+     * @return array{0: \Illuminate\Support\Collection<int, Role>, 1: array<int, int>} [roles to grant, dropped role ids]
+     */
+    public function grantableInvitationRoles(OrganizationInvitation $invitation): array
+    {
+        $roleIds = array_values(array_unique(array_map('intval', $invitation->roles ?? [])));
+        $inviter = $invitation->invitedBy;
+        $inviterValid = $inviter
+            && $inviter->is_active
+            && (int) $inviter->organization_id === (int) $invitation->organization_id
+            && $inviter->hasPermission('users.create');
+
+        $granted = collect();
+        foreach ($roleIds as $roleId) {
+            $role = Role::find($roleId);
+            if ($role && $inviterValid && $inviter->canGrantRole($role)) {
+                $granted->push($role);
+            }
+        }
+
+        $dropped = array_values(array_diff($roleIds, $granted->pluck('id')->map(fn ($id) => (int) $id)->all()));
+
+        return [$granted, $dropped];
+    }
+
+    /**
+     * Audit roles dropped from an invitation at acceptance time.
+     */
+    public function auditDroppedInvitationRoles(OrganizationInvitation $invitation, User $user, array $dropped): void
+    {
+        if ($dropped === []) {
+            return;
+        }
+
+        audit_event(
+            'user.invitation.roles_dropped',
+            "Dropped invited roles the inviter can no longer grant for {$user->email}",
+            $invitation,
+            ['invited_email' => $invitation->email, 'dropped_role_ids' => $dropped, 'inviter_id' => $invitation->invited_by_user_id, 'user_id' => $user->id, 'source' => 'web'],
+            'warning',
+            'security',
+            $user,
+            $invitation->organization,
+        );
+    }
+
     public function acceptInvitation(OrganizationInvitation $invitation, array $userData): User
     {
         if ($invitation->isExpired()) {
@@ -112,13 +162,12 @@ class UserService
             // Create user
             $user = $this->createUser($userData, $invitation->organization_id);
 
-            // Assign invited roles
-            foreach ($invitation->roles as $roleId) {
-                $role = Role::find($roleId);
-                if ($role) {
-                    $user->assignRole($role, $invitation->organization_id);
-                }
+            // Assign invited roles, minus the ones the inviter can no longer grant
+            [$grantable, $dropped] = $this->grantableInvitationRoles($invitation);
+            foreach ($grantable as $role) {
+                $user->assignRole($role, $invitation->organization_id);
             }
+            $this->auditDroppedInvitationRoles($invitation, $user, $dropped);
 
             // Seed default org data if not present
             $orgHasData = Category::withoutGlobalScope('organization')->where('organization_id', $invitation->organization_id)->exists();

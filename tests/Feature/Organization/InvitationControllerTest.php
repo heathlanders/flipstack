@@ -330,4 +330,89 @@ class InvitationControllerTest extends TestCase
         Notification::assertNothingSent();
         $this->assertNotAudited('user.invitation.resent');
     }
+
+    // ------------------------------------------------------------------ acceptance re-checks
+
+    private function acceptPayload(): array
+    {
+        return ['name' => 'New Hire', 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD, 'terms' => true];
+    }
+
+    public function test_acceptance_drops_roles_the_inviter_can_no_longer_grant(): void
+    {
+        $inviter = $this->makeRoleUser('manager', $this->org, $this->team);
+        $invitation = $this->makeInvitation([
+            'invited_by_user_id' => $inviter->id,
+            'roles' => [$this->roleId('manager'), $this->roleId('lister')],
+        ]);
+
+        // the inviter is demoted after sending the invitation
+        $inviter->roles()->detach();
+        $inviter->roles()->attach($this->roleId('employee'), ['organization_id' => $this->org->id, 'team_id' => null]);
+
+        $this->post(route('invitations.accept.store', $invitation->token), $this->acceptPayload())->assertSessionHasNoErrors();
+
+        $user = User::where('email', 'newhire@example.test')->firstOrFail();
+        $this->assertFalse($user->hasRole('manager'));
+        $this->assertFalse($user->hasRole('lister'));
+        $row = $this->assertAudited('user.invitation.roles_dropped', null, ['dropped_role_ids' => [$this->roleId('manager'), $this->roleId('lister')]]);
+        $this->assertSame('security', $row->category);
+    }
+
+    public function test_acceptance_keeps_roles_the_inviter_can_still_grant(): void
+    {
+        $invitation = $this->makeInvitation(['invited_by_user_id' => $this->users['admin']->id, 'roles' => [$this->roleId('manager')]]);
+
+        $this->post(route('invitations.accept.store', $invitation->token), $this->acceptPayload())->assertSessionHasNoErrors();
+
+        $this->assertTrue(User::where('email', 'newhire@example.test')->firstOrFail()->hasRole('manager'));
+    }
+
+    public function test_acceptance_grants_nothing_when_the_inviter_was_deleted(): void
+    {
+        $inviter = $this->makeRoleUser('admin', $this->org, $this->team);
+        $invitation = $this->makeInvitation(['invited_by_user_id' => $inviter->id, 'roles' => [$this->roleId('manager')]]);
+        $inviter->delete();
+
+        $this->post(route('invitations.accept.store', $invitation->token), $this->acceptPayload())->assertSessionHasNoErrors();
+
+        $this->assertFalse(User::where('email', 'newhire@example.test')->firstOrFail()->hasRole('manager'));
+    }
+
+    public function test_existing_user_acceptance_also_drops_roles_the_inviter_can_no_longer_grant(): void
+    {
+        $inviter = $this->makeRoleUser('manager', $this->org, $this->team);
+        $existing = $this->makeRoleUser('employee', $this->otherOrg, null, ['email' => 'newhire@example.test', 'password' => bcrypt(self::PASSWORD)]);
+        $invitation = $this->makeInvitation(['invited_by_user_id' => $inviter->id, 'roles' => [$this->roleId('manager')]]);
+        $inviter->roles()->detach();
+        $inviter->roles()->attach($this->roleId('employee'), ['organization_id' => $this->org->id, 'team_id' => null]);
+
+        $this->post(route('invitations.accept.store', $invitation->token), ['password' => self::PASSWORD])->assertSessionHasNoErrors();
+
+        $existing = $existing->fresh();
+        $this->assertSame($this->org->id, $existing->organization_id);
+        $this->assertFalse($existing->hasRole('manager'));
+    }
+
+    public function test_the_last_active_owner_of_an_org_cannot_be_pulled_into_another_org(): void
+    {
+        $owner = $this->makeRoleUser('organization_owner', $this->otherOrg, null, ['email' => 'newhire@example.test', 'password' => bcrypt(self::PASSWORD)]);
+        $invitation = $this->makeInvitation();
+
+        $this->post(route('invitations.accept.store', $invitation->token), ['password' => self::PASSWORD])->assertSessionHasErrors();
+
+        $this->assertSame($this->otherOrg->id, $owner->fresh()->organization_id);
+        $this->assertNull($invitation->fresh()->accepted_at);
+    }
+
+    public function test_an_owner_may_join_another_org_when_another_active_owner_remains(): void
+    {
+        $this->makeRoleUser('organization_owner', $this->otherOrg);
+        $owner = $this->makeRoleUser('organization_owner', $this->otherOrg, null, ['email' => 'newhire@example.test', 'password' => bcrypt(self::PASSWORD)]);
+        $invitation = $this->makeInvitation();
+
+        $this->post(route('invitations.accept.store', $invitation->token), ['password' => self::PASSWORD])->assertSessionHasNoErrors();
+
+        $this->assertSame($this->org->id, $owner->fresh()->organization_id);
+    }
 }

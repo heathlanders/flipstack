@@ -68,7 +68,7 @@ class AuthServiceProvider extends ServiceProvider
         });
 
         Gate::define('delete-user', function (User $user, User $targetUser) {
-            return $user->hasPermission('users.delete') && $user->id !== $targetUser->id;
+            return $user->hasPermission('users.delete') && $user->id !== $targetUser->id && $user->canManageUser($targetUser);
         });
 
         // ================================
@@ -342,6 +342,15 @@ class AuthServiceProvider extends ServiceProvider
                 return false;
             }
 
+            // Acting on another user: owner/admin/wildcard allowances below must not reach a user who outranks the
+            // actor (an admin must not reset the owner's password, deactivate or delete the owner).
+            if ($subject instanceof User
+                && in_array($ability, ['deactivateUser', 'reactivateUser', 'resetUserPassword', 'manageUserTeams', 'delete-user'], true)
+                && $subject->id !== $user->id
+                && ! $user->canManageUser($subject)) {
+                return false;
+            }
+
             // Role-definition gates enforce tenancy themselves; owner/admin must not skip them,
             // otherwise they could edit shared system roles or another organization's roles.
             if (in_array($ability, ['view-role', 'edit-role', 'delete-role', 'manage-permissions'], true)) {
@@ -387,22 +396,26 @@ class AuthServiceProvider extends ServiceProvider
         Gate::define('deactivateUser', function (User $user, User $targetUser) {
             return $user->organization_id === $targetUser->organization_id &&
                 $user->hasPermission('users.manage') &&
-                $user->id !== $targetUser->id;
+                $user->id !== $targetUser->id &&
+                $user->canManageUser($targetUser);
         });
 
         Gate::define('reactivateUser', function (User $user, User $targetUser) {
             return $user->organization_id === $targetUser->organization_id &&
-                $user->hasPermission('users.manage');
+                $user->hasPermission('users.manage') &&
+                $user->canManageUser($targetUser);
         });
 
         Gate::define('resetUserPassword', function (User $user, User $targetUser) {
             return $user->organization_id === $targetUser->organization_id &&
-                $user->hasPermission('users.manage');
+                $user->hasPermission('users.manage') &&
+                ($user->id === $targetUser->id || $user->canManageUser($targetUser));
         });
 
         Gate::define('manageUserTeams', function (User $user, User $targetUser) {
             return $user->organization_id === $targetUser->organization_id &&
-                ($user->hasPermission('teams.manage') || $user->hasPermission('users.manage'));
+                ($user->hasPermission('teams.manage') || $user->hasPermission('users.manage')) &&
+                ($user->id === $targetUser->id || $user->canManageUser($targetUser));
         });
 
         Gate::define('viewUserActivity', function (User $user, User $targetUser) {
