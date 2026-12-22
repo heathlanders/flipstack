@@ -22,7 +22,7 @@ class SupplierSubmissionController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $query = SupplierProductSubmission::where('organization_id', $organizationId)
             ->with(['supplier:id,name,company_name', 'reviewer:id,name'])

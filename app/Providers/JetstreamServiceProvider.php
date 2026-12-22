@@ -12,6 +12,7 @@ use App\Actions\Jetstream\UpdateTeamName;
 use App\Models\Organization\Membership;
 use App\Models\Organization\Team;
 use App\Models\Organization\TeamInvitation;
+use App\Models\User\User;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Jetstream\Jetstream;
 
@@ -33,6 +34,7 @@ class JetstreamServiceProvider extends ServiceProvider
         $this->configurePermissions();
 
         // **FIX: Configure custom model classes for refactored namespace**
+        Jetstream::useUserModel(User::class);
         Jetstream::useTeamModel(Team::class);
         Jetstream::useMembershipModel(Membership::class);
         Jetstream::useTeamInvitationModel(TeamInvitation::class);

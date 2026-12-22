@@ -22,7 +22,7 @@ class PartOutTemplateController extends Controller
     {
         $user = $request->user();
 
-        return $user->currentTeam?->organization_id ?? $user->organization_id;
+        return $user->requireOrganizationId();
     }
 
     public function index(Request $request): Response

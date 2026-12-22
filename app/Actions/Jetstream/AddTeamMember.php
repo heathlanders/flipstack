@@ -24,7 +24,7 @@ class AddTeamMember implements AddsTeamMembers
 
         $this->validate($team, $email, $role);
 
-        $newTeamMember = Jetstream::findUserByEmailOrFail($email);
+        $newTeamMember = User::where('email', $email)->firstOrFail();
 
         AddingTeamMember::dispatch($team, $newTeamMember);
 
@@ -33,6 +33,16 @@ class AddTeamMember implements AddsTeamMembers
         );
 
         TeamMemberAdded::dispatch($team, $newTeamMember);
+
+        audit_event(
+            'team.member.added',
+            "{$newTeamMember->email} added to team {$team->name}",
+            $team,
+            ['user_id' => $newTeamMember->id, 'role' => $role, 'source' => 'web'],
+            'info',
+            'team',
+            $user,
+        );
     }
 
     /**
@@ -47,7 +57,25 @@ class AddTeamMember implements AddsTeamMembers
             'email.exists' => __('We were unable to find a registered user with this email address.'),
         ])->after(
             $this->ensureUserIsNotAlreadyOnTeam($team, $email)
+        )->after(
+            $this->ensureUserIsInTeamOrganization($team, $email)
         )->validateWithBag('addTeamMember');
+    }
+
+    /**
+     * Ensure that the user belongs to the team's organization.
+     */
+    protected function ensureUserIsInTeamOrganization(Team $team, string $email): Closure
+    {
+        return function ($validator) use ($team, $email) {
+            $user = User::where('email', $email)->first();
+
+            $validator->errors()->addIf(
+                $user && ! $team->sharesOrganizationWith($user),
+                'email',
+                __('This user does not belong to this organization.')
+            );
+        };
     }
 
     /**

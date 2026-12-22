@@ -309,7 +309,7 @@ class OnboardingController extends Controller
                 if (isset($data['team_requests'])) {
                     foreach ($data['team_requests'] as $teamId) {
                         $team = Team::find($teamId);
-                        if ($team && ! $user->isMemberOfTeam($team)) {
+                        if ($team && $team->sharesOrganizationWith($user) && ! $user->isMemberOfTeam($team)) {
                             // Create team join request or auto-add based on permissions
                             $this->handleTeamJoinRequest($user, $team);
                         }
@@ -359,6 +359,16 @@ class OnboardingController extends Controller
 
         if ($defaultRole && ! $team->isAtCapacity()) {
             $team->addUser($user, $defaultRole);
+
+            audit_event(
+                'team.member.added',
+                "{$user->email} joined team {$team->name} during onboarding",
+                $team,
+                ['user_id' => $user->id, 'role_id' => $defaultRole->id, 'source' => 'onboarding'],
+                'info',
+                'team',
+                $user,
+            );
         }
     }
 

@@ -22,7 +22,7 @@ class BundleController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $query = ProductBundle::withoutGlobalScopes()
             ->where('organization_id', $organizationId)
@@ -50,7 +50,7 @@ class BundleController extends Controller
     public function create(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $products = Product::where('organization_id', $organizationId)
             ->where('is_bundle', false)
@@ -67,7 +67,7 @@ class BundleController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $validated = $request->validate([
             'product_id' => 'required|uuid|exists:products,id',

@@ -31,7 +31,7 @@ class EnsureApiPermission
             return $next($request);
         }
 
-        $organizationId = $user->organization_id ?? $user->currentTeam?->organization_id;
+        $organizationId = $user->organization_id;
 
         foreach ($permissions as $permission) {
             if ($user->hasPermission($permission, $organizationId)) {

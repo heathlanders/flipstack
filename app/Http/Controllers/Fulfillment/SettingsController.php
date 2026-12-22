@@ -21,8 +21,7 @@ class SettingsController extends Controller
 {
     protected function getOrganizationId(): int
     {
-        return auth()->user()->currentTeam?->organization_id
-            ?? auth()->user()->organization_id;
+        return auth()->user()->requireOrganizationId();
     }
 
     protected function getShippingDefaults(): array

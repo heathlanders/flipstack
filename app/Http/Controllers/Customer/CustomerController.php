@@ -20,7 +20,7 @@ class CustomerController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $query = Customer::where('organization_id', $organizationId);
 

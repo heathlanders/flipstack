@@ -24,7 +24,7 @@ class ZoneController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $locations = InventoryLocation::where('organization_id', $organizationId)
             ->select('id', 'name')
@@ -82,7 +82,7 @@ class ZoneController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $validated = $request->validate([
             'location_id' => 'required|uuid|exists:inventory_locations,id',
@@ -139,7 +139,7 @@ class ZoneController extends Controller
     public function bins(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $locations = InventoryLocation::where('organization_id', $organizationId)
             ->select('id', 'name')
@@ -256,7 +256,7 @@ class ZoneController extends Controller
     protected function abortUnlessBinInOrganization(Request $request, WarehouseBin $bin): void
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $owned = WarehouseZone::withoutGlobalScopes()
             ->where('id', $bin->zone_id)
@@ -269,7 +269,7 @@ class ZoneController extends Controller
     public function show(Request $request, WarehouseZone $zone): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         abort_if($zone->organization_id !== $organizationId, 404);
 
@@ -334,7 +334,7 @@ class ZoneController extends Controller
     public function showBin(Request $request, WarehouseBin $bin): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $bin->load(['zone' => function ($q) {
             $q->withoutGlobalScopes()->with('location:id,name');

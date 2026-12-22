@@ -23,8 +23,8 @@ class EbayApiController extends Controller
      */
     public function status(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json([
@@ -58,8 +58,8 @@ class EbayApiController extends Controller
      */
     public function stats(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -124,8 +124,8 @@ class EbayApiController extends Controller
      */
     public function listings(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -188,8 +188,8 @@ class EbayApiController extends Controller
      */
     public function syncProduct(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -207,7 +207,7 @@ class EbayApiController extends Controller
         $product = Product::findOrFail($validated['product_id']);
 
         // Verify product belongs to team's organization
-        if ($product->organization_id !== $team->organization_id) {
+        if ($product->organization_id !== $organizationId) {
             return response()->json(['error' => 'Product not found'], 404);
         }
 
@@ -231,8 +231,8 @@ class EbayApiController extends Controller
      */
     public function syncBulk(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -267,8 +267,8 @@ class EbayApiController extends Controller
      */
     public function syncAll(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -359,8 +359,8 @@ class EbayApiController extends Controller
      */
     public function retryAll(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -391,8 +391,8 @@ class EbayApiController extends Controller
      */
     public function logs(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -434,8 +434,8 @@ class EbayApiController extends Controller
      */
     public function categorySuggestions(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -470,8 +470,8 @@ class EbayApiController extends Controller
      */
     public function policies(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);
@@ -510,8 +510,8 @@ class EbayApiController extends Controller
      */
     public function updateConfig(Request $request): JsonResponse
     {
-        $team = $request->user()->currentTeam;
-        $credential = $this->getCredential($team->organization_id);
+        $organizationId = $request->user()->requireOrganizationId();
+        $credential = $this->getCredential($organizationId);
 
         if (! $credential) {
             return response()->json(['error' => 'No eBay integration configured'], 404);

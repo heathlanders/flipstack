@@ -520,6 +520,19 @@ class InvitationController extends Controller
                 return back()->withErrors(['error' => 'You are the last active owner of your current organization. Make another user an owner before joining a different organization.']);
             }
 
+            // Leave teams of any other organization; a user only sits on teams of their own organization
+            $leftTeamIds = $existingUser->teams()
+                ->where('teams.organization_id', '!=', $invitation->organization_id)
+                ->pluck('teams.id')
+                ->merge($existingUser->userTeams()
+                    ->where('teams.organization_id', '!=', $invitation->organization_id)
+                    ->pluck('teams.id'))
+                ->unique()
+                ->values()
+                ->all();
+            $existingUser->teams()->detach($leftTeamIds);
+            $existingUser->userTeams()->detach($leftTeamIds);
+
             // Create personal team for the user in their new organization
             $personalTeam = Team::create([
                 'name' => explode(' ', $existingUser->name, 2)[0]."'s Team",
@@ -542,7 +555,7 @@ class InvitationController extends Controller
                 'user.invitation.accepted',
                 "{$existingUser->email} accepted an invitation to {$invitation->organization->name}",
                 $invitation,
-                ['invited_email' => $invitation->email, 'roles' => $invitation->roles, 'existing_user' => true, 'source' => 'web'],
+                ['invited_email' => $invitation->email, 'roles' => $invitation->roles, 'existing_user' => true, 'left_team_ids' => $leftTeamIds, 'source' => 'web'],
                 'info',
                 'user',
                 $existingUser->fresh(),

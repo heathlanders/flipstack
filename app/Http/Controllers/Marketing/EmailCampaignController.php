@@ -24,7 +24,7 @@ class EmailCampaignController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $campaigns = EmailCampaign::where('organization_id', $organizationId)
             ->orderByDesc('created_at')
@@ -76,7 +76,7 @@ class EmailCampaignController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',

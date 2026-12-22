@@ -35,6 +35,16 @@ class InviteTeamMember implements InvitesTeamMembers
         ]);
 
         Mail::to($email)->send(new TeamInvitation($invitation));
+
+        audit_event(
+            'team.member.invited',
+            "{$email} invited to team {$team->name}",
+            $team,
+            ['email' => $email, 'role' => $role, 'team_id' => $team->id, 'source' => 'web'],
+            'info',
+            'team',
+            $user,
+        );
     }
 
     /**
@@ -49,6 +59,8 @@ class InviteTeamMember implements InvitesTeamMembers
             'email.unique' => __('This user has already been invited to the team.'),
         ])->after(
             $this->ensureUserIsNotAlreadyOnTeam($team, $email)
+        )->after(
+            $this->ensureExistingUserIsInTeamOrganization($team, $email)
         )->validateWithBag('addTeamMember');
     }
 
@@ -82,6 +94,22 @@ class InviteTeamMember implements InvitesTeamMembers
                 $team->hasUserWithEmail($email),
                 'email',
                 __('This user already belongs to the team.')
+            );
+        };
+    }
+
+    /**
+     * Ensure that an already registered user belongs to the team's organization.
+     */
+    protected function ensureExistingUserIsInTeamOrganization(Team $team, string $email): Closure
+    {
+        return function ($validator) use ($team, $email) {
+            $user = User::where('email', $email)->first();
+
+            $validator->errors()->addIf(
+                $user && ! $team->sharesOrganizationWith($user),
+                'email',
+                __('This user does not belong to this organization.')
             );
         };
     }

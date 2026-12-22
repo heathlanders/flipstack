@@ -19,8 +19,7 @@ class RoutingController extends Controller
 
     protected function getOrganizationId(): int
     {
-        return auth()->user()->currentTeam?->organization_id
-            ?? auth()->user()->organization_id;
+        return auth()->user()->requireOrganizationId();
     }
 
     public function index(Request $request)

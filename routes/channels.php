@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\Broadcast;
  */
 Broadcast::channel('organization.{organizationId}', function (User $user, int $organizationId) {
     // Get the user's organization ID (supports both single-org and multi-org patterns)
-    $userOrgId = $user->organization_id ?? $user->current_organization_id;
+    $userOrgId = $user->organization_id;
 
     // Verify user belongs to the organization
     if ($userOrgId === $organizationId) {
@@ -69,7 +69,7 @@ Broadcast::channel('product.{productId}', function (User $user, string $productI
     }
 
     // Get the user's organization ID
-    $userOrgId = $user->organization_id ?? $user->current_organization_id;
+    $userOrgId = $user->organization_id;
 
     // Verify user belongs to the product's organization
     if ($product->organization_id === $userOrgId) {
@@ -123,7 +123,7 @@ Broadcast::channel('user.{userId}', function (User $user, int $userId) {
  */
 Broadcast::channel('inventory.alerts.{organizationId}', function (User $user, int $organizationId) {
     // Check organization membership
-    $userOrgId = $user->organization_id ?? $user->current_organization_id;
+    $userOrgId = $user->organization_id;
 
     if ($userOrgId !== $organizationId) {
         // Check team memberships
@@ -161,7 +161,7 @@ Broadcast::channel('inventory.alerts.{organizationId}', function (User $user, in
  * Note: organization_id is bigint
  */
 Broadcast::channel('inventory.presence.{organizationId}', function (User $user, int $organizationId) {
-    $userOrgId = $user->organization_id ?? $user->current_organization_id;
+    $userOrgId = $user->organization_id;
 
     if ($userOrgId === $organizationId) {
         return [
@@ -210,7 +210,7 @@ Broadcast::channel('location.{locationId}', function (User $user, string $locati
         return false;
     }
 
-    $userOrgId = $user->organization_id ?? $user->current_organization_id;
+    $userOrgId = $user->organization_id;
 
     return $location->organization_id === $userOrgId ? [
         'id' => $user->id,

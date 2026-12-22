@@ -31,7 +31,7 @@ class CrossListingController extends Controller
         ]);
 
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify product belongs to organization
         $product = Product::where('id', $request->product_id)
@@ -82,7 +82,7 @@ class CrossListingController extends Controller
         ]);
 
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify product belongs to organization
         Product::where('id', $request->input('listing_data.product_id'))
@@ -126,7 +126,7 @@ class CrossListingController extends Controller
     public function products(Request $request): JsonResponse
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $search = $request->input('search', '');
         $marketplace = $request->input('marketplace');

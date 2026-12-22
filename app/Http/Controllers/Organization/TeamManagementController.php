@@ -10,6 +10,7 @@ use App\Models\User\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class TeamManagementController extends Controller
@@ -138,16 +139,18 @@ class TeamManagementController extends Controller
     {
         $this->authorize('createTeam', $request->user()->organization);
 
+        $sameOrgUser = Rule::exists('users', 'id')->where('organization_id', $request->user()->requireOrganizationId());
+
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:1000'],
             'department' => ['required', 'string'],
-            'team_lead_id' => ['nullable', 'exists:users,id'],
+            'team_lead_id' => ['nullable', $sameOrgUser],
             'max_members' => ['nullable', 'integer', 'min:1', 'max:100'],
             'goals' => ['array'],
             'settings' => ['array'],
             'initial_members' => ['array'],
-            'initial_members.*' => ['exists:users,id'],
+            'initial_members.*' => [$sameOrgUser],
         ]);
 
         try {
@@ -312,7 +315,7 @@ class TeamManagementController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:1000'],
             'department' => ['required', 'string'],
-            'team_lead_id' => ['nullable', 'exists:users,id'],
+            'team_lead_id' => ['nullable', Rule::exists('users', 'id')->where('organization_id', $request->user()->requireOrganizationId())],
             'max_members' => ['nullable', 'integer', 'min:1', 'max:100'],
             'goals' => ['array'],
             'settings' => ['array'],

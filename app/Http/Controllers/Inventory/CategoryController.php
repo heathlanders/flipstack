@@ -30,9 +30,7 @@ class CategoryController extends Controller
             ]);
         }
 
-        $organizationId = $user->currentTeam?->organization_id
-            ?? $user->organization_id
-            ?? $user->organization?->id;
+        $organizationId = $user->organization_id;
 
         if (! $organizationId) {
             return Inertia::render('Inventory/Categories/Index', [
@@ -113,7 +111,7 @@ class CategoryController extends Controller
      */
     public function create(): Response
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $parentOptions = Category::forOrganization($organizationId)
             ->active()
@@ -137,7 +135,7 @@ class CategoryController extends Controller
      */
     public function store(Request $request)
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
@@ -233,7 +231,7 @@ class CategoryController extends Controller
      */
     public function edit(Category $category): Response
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $parentOptions = Category::forOrganization($organizationId)
             ->where('id', '!=', $category->id)
@@ -259,7 +257,7 @@ class CategoryController extends Controller
      */
     public function update(Request $request, Category $category)
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
@@ -370,7 +368,7 @@ class CategoryController extends Controller
         DB::beginTransaction();
 
         try {
-            $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+            $organizationId = auth()->user()->requireOrganizationId();
             $this->moveCategory($category, $request->new_parent_id, $organizationId);
 
             DB::commit();
@@ -406,7 +404,7 @@ class CategoryController extends Controller
      */
     public function apiIndex(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $categories = Category::forOrganization($organizationId)
             ->with(['parent'])
@@ -438,7 +436,7 @@ class CategoryController extends Controller
      */
     public function apiShow(Category $category): JsonResponse
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         if ($category->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -457,7 +455,7 @@ class CategoryController extends Controller
      */
     public function apiUpdate(Request $request, Category $category): JsonResponse
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         if ($category->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -528,7 +526,7 @@ class CategoryController extends Controller
      */
     public function apiDestroy(Category $category): JsonResponse
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         if ($category->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -577,7 +575,7 @@ class CategoryController extends Controller
      */
     public function apiMove(Request $request, Category $category): JsonResponse
     {
-        $organizationId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         if ($category->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);

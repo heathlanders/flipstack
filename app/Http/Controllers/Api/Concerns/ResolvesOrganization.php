@@ -9,9 +9,8 @@ use App\Models\User\User;
  *
  * Shared by every Api controller so tenant resolution is consistent and safe.
  *
- * Primary source is users.organization_id. Jetstream users whose org is not
- * denormalized onto the user row fall back to their current team's org
- * (teams.organization_id -- NOT the team's own primary key).
+ * The only source is users.organization_id (the user's current team never
+ * decides the org).
  *
  * Returns null when no organization can be resolved. Callers MUST handle null
  * (return empty result / 422) and must NEVER default to a hard-coded org id --
@@ -21,6 +20,6 @@ trait ResolvesOrganization
 {
     protected function resolveOrganizationId(?User $user): ?int
     {
-        return $user?->organization_id ?? $user?->currentTeam?->organization_id;
+        return $user?->organization_id;
     }
 }

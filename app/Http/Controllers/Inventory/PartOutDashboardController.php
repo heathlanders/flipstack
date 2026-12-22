@@ -22,7 +22,7 @@ class PartOutDashboardController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Template stats
         $templateTotal = PartOutTemplate::withoutGlobalScopes()

@@ -19,7 +19,7 @@ class UserTargetController extends Controller
     private function authorizeManager(Request $request): array
     {
         $user = $request->user();
-        $orgId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $orgId = $user->requireOrganizationId();
         $isManager = $user->hasRole(['super_admin', 'organization_owner', 'admin', 'manager']);
 
         if (! $isManager) {

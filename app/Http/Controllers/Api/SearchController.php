@@ -13,6 +13,7 @@ use App\Models\Inventory\Supplier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 
 class SearchController extends Controller
 {
@@ -233,13 +234,6 @@ class SearchController extends Controller
      */
     public function quickIntakeAdd(Request $request): JsonResponse
     {
-        $request->validate([
-            'barcode' => 'required|string|max:255',
-            'supplier_id' => 'nullable|integer|exists:suppliers,id',
-            'location_id' => 'nullable|integer|exists:inventory_locations,id',
-            'default_price' => 'nullable|numeric|min:0',
-        ]);
-
         $user = Auth::user();
         $teamId = $user->currentTeam?->id;
 
@@ -250,14 +244,22 @@ class SearchController extends Controller
             ], 400);
         }
 
+        // The queue row takes the org from the user and the team from the current team; they must agree
         $organizationId = $this->resolveOrganizationId($user);
 
-        if (! $organizationId) {
+        if (! $organizationId || (int) $user->currentTeam->organization_id !== (int) $organizationId) {
             return response()->json([
                 'success' => false,
                 'message' => 'No organization associated with this account.',
             ], 422);
         }
+
+        $request->validate([
+            'barcode' => 'required|string|max:255',
+            'supplier_id' => ['nullable', 'integer', Rule::exists('suppliers', 'id')->where('organization_id', $organizationId)],
+            'location_id' => 'nullable|integer|exists:inventory_locations,id',
+            'default_price' => 'nullable|numeric|min:0',
+        ]);
 
         try {
             // Check if barcode already exists in queue

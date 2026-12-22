@@ -394,6 +394,24 @@ class InvitationControllerTest extends TestCase
         $this->assertFalse($existing->hasRole('manager'));
     }
 
+    public function test_existing_user_acceptance_leaves_teams_of_the_previous_org(): void
+    {
+        $inviter = $this->makeRoleUser('manager', $this->org, $this->team);
+        $existing = $this->makeRoleUser('employee', $this->otherOrg, null, ['email' => 'newhire@example.test', 'password' => bcrypt(self::PASSWORD)]);
+        $oldTeam = Team::factory()->create(['organization_id' => $this->otherOrg->id]);
+        $oldTeam->users()->attach($existing->id, ['role' => 'editor']);
+        $oldTeam->addUser($existing, Role::findOrFail($this->roleId('employee')));
+        $invitation = $this->makeInvitation(['invited_by_user_id' => $inviter->id, 'roles' => [$this->roleId('employee')]]);
+
+        $this->post(route('invitations.accept.store', $invitation->token), ['password' => self::PASSWORD])->assertSessionHasNoErrors();
+
+        $existing = $existing->fresh();
+        $this->assertSame($this->org->id, $existing->organization_id);
+        $this->assertFalse($existing->teams()->whereKey($oldTeam->id)->exists());
+        $this->assertFalse($existing->isMemberOfTeam($oldTeam));
+        $this->assertSame($this->org->id, $existing->currentTeam->organization_id);
+    }
+
     public function test_the_last_active_owner_of_an_org_cannot_be_pulled_into_another_org(): void
     {
         $owner = $this->makeRoleUser('organization_owner', $this->otherOrg, null, ['email' => 'newhire@example.test', 'password' => bcrypt(self::PASSWORD)]);

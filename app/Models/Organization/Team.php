@@ -172,17 +172,19 @@ class Team extends Model
 
     public function addUser(User $user, Role $role, array $permissions = []): void
     {
-        $this->users()->attach($user->id, [
+        // Same table and payload as User::joinTeam(); isMemberOfTeam() and activeUsers() read user_teams
+        $user->userTeams()->attach($this->id, [
             'role_id' => $role->id,
             'joined_at' => now(),
             'is_active' => true,
-            'permissions' => $permissions,
+            'permissions' => json_encode($permissions), // pivot rows are not cast
         ]);
     }
 
     public function removeUser(User $user): void
     {
         $this->users()->detach($user->id);
+        $user->userTeams()->detach($this->id);
     }
 
     public function updateUserRole(User $user, Role $role): void
@@ -212,6 +214,24 @@ class Team extends Model
     public function hasUser(User $user): bool
     {
         return $this->users()->where('user_id', $user->id)->exists();
+    }
+
+    /**
+     * Whether the user may be on this team: both must belong to the same, non-null organization.
+     */
+    public function sharesOrganizationWith(User $user): bool
+    {
+        return $this->organization_id !== null
+            && $user->organization_id !== null
+            && (int) $this->organization_id === (int) $user->organization_id;
+    }
+
+    /**
+     * Used by the Jetstream add and invite team member actions.
+     */
+    public function hasUserWithEmail(string $email): bool
+    {
+        return $this->users()->where('email', $email)->exists();
     }
 
     public function getUserRole(User $user): ?Role

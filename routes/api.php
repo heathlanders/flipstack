@@ -725,9 +725,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // ================================
     Route::get('/marketplace/status', function (Request $request) {
         $user = $request->user();
-        $organizationId = $user->organization_id
-            ?? $user->current_organization_id
-            ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $credentials = \App\Models\Integration\IntegrationCredential::where('organization_id', $organizationId)
             ->whereIn('platform', ['ebay', 'shopify', 'amazon'])

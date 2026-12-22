@@ -137,13 +137,28 @@ class TeamInvitation extends JetstreamTeamInvitation
             return false;
         }
 
+        $user = User::where('email', $this->email)->first();
+
+        // Never join a team outside the user's organization
+        if ($user && $this->team && ! $this->team->sharesOrganizationWith($user)) {
+            return false;
+        }
+
         $this->update(['accepted_at' => now()]);
 
         // Add user to team if they exist
-        $user = User::where('email', $this->email)->first();
         if ($user && $this->team) {
-            // Use Jetstream's team member addition
             $this->team->users()->attach($user, ['role' => $this->role]);
+
+            audit_event(
+                'team.member.added',
+                "{$user->email} joined team {$this->team->name} by invitation",
+                $this->team,
+                ['user_id' => $user->id, 'role' => $this->role, 'invitation_id' => $this->id, 'source' => 'invitation'],
+                'info',
+                'team',
+                $user,
+            );
         }
 
         return true;

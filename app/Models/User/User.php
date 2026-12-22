@@ -27,7 +27,9 @@ class User extends Authenticatable implements MustVerifyEmail
     use HasApiTokens;
     use HasFactory;
     use HasProfilePhoto;
-    use HasTeams;
+    use HasTeams {
+        switchTeam as traitSwitchTeam;
+    }
     use Notifiable;
     use SoftDeletes;
     use TwoFactorAuthenticatable;
@@ -517,6 +519,18 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isMemberOfTeam(Team $team): bool
     {
         return $this->userTeams()->where('team_id', $team->id)->exists();
+    }
+
+    /**
+     * Jetstream's switchTeam, refusing teams outside the user's organization.
+     */
+    public function switchTeam($team)
+    {
+        if ($team !== null && ! $team->sharesOrganizationWith($this)) {
+            return false;
+        }
+
+        return $this->traitSwitchTeam($team);
     }
 
     public function isActiveInTeam(Team $team): bool

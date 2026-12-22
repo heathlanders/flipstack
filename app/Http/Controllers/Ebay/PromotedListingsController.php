@@ -202,6 +202,6 @@ class PromotedListingsController extends Controller
     {
         $user = $request->user();
 
-        return $user->currentTeam?->organization_id ?? $user->organization_id;
+        return $user->requireOrganizationId();
     }
 }

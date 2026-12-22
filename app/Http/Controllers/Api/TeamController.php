@@ -9,6 +9,7 @@ use App\Models\User\UserActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TeamController extends Controller
 {
@@ -58,7 +59,7 @@ class TeamController extends Controller
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
             'department' => 'nullable|string|max:255',
-            'team_lead_id' => 'nullable|exists:users,id',
+            'team_lead_id' => ['nullable', Rule::exists('users', 'id')->where('organization_id', $request->user()->requireOrganizationId())],
             'max_members' => 'nullable|integer|min:1',
         ]);
 
@@ -117,7 +118,7 @@ class TeamController extends Controller
             'name' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'department' => 'nullable|string|max:255',
-            'team_lead_id' => 'nullable|exists:users,id',
+            'team_lead_id' => ['nullable', Rule::exists('users', 'id')->where('organization_id', $request->user()->requireOrganizationId())],
             'is_active' => 'nullable|boolean',
             'max_members' => 'nullable|integer|min:1',
         ]);

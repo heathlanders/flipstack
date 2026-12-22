@@ -16,7 +16,7 @@ class StoreLocationRequest extends FormRequest
     public function rules(): array
     {
         $user = auth()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         return [
             'name' => 'required|string|max:255',

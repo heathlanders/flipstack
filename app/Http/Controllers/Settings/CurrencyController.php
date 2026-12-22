@@ -22,8 +22,7 @@ class CurrencyController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id
-            ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $baseCurrency = 'USD';
         $rates = $this->currencyService->getAvailableRates($baseCurrency);

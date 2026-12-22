@@ -30,7 +30,7 @@ class LocationController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $query = InventoryLocation::where('organization_id', $organizationId);
 
@@ -102,7 +102,7 @@ class LocationController extends Controller
     public function create(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $printers = \App\Models\Printing\OrganizationPrinter::where('organization_id', $organizationId)
             ->where('is_active', true)
@@ -128,7 +128,7 @@ class LocationController extends Controller
     public function store(StoreLocationRequest $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         try {
             $data = $request->validated();
@@ -168,7 +168,7 @@ class LocationController extends Controller
     public function show(InventoryLocation $location): Response
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -271,7 +271,7 @@ class LocationController extends Controller
     public function edit(InventoryLocation $location): Response
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -303,7 +303,7 @@ class LocationController extends Controller
     public function update(UpdateLocationRequest $request, InventoryLocation $location)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -348,7 +348,7 @@ class LocationController extends Controller
     public function destroy(InventoryLocation $location)
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -394,7 +394,7 @@ class LocationController extends Controller
     public function analytics(InventoryLocation $location)
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -434,7 +434,7 @@ class LocationController extends Controller
     public function verifyShipFromAddress(Request $request, InventoryLocation $location)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         if ($location->organization_id !== $organizationId) {
             abort(403);
@@ -500,7 +500,7 @@ class LocationController extends Controller
     public function apiIndex(Request $request): JsonResponse
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $query = InventoryLocation::where('organization_id', $organizationId);
 
@@ -549,7 +549,7 @@ class LocationController extends Controller
     public function apiStore(Request $request): JsonResponse
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
@@ -612,7 +612,7 @@ class LocationController extends Controller
     public function apiShow(InventoryLocation $location): JsonResponse
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         if ($location->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -636,7 +636,7 @@ class LocationController extends Controller
     public function apiUpdate(Request $request, InventoryLocation $location): JsonResponse
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         if ($location->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);
@@ -703,7 +703,7 @@ class LocationController extends Controller
     public function apiDestroy(InventoryLocation $location): JsonResponse
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+        $organizationId = $user->requireOrganizationId();
 
         if ($location->organization_id !== $organizationId) {
             return response()->json(['error' => 'Unauthorized'], 403);
