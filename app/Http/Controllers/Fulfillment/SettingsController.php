@@ -13,6 +13,7 @@ use App\Services\Fulfillment\ShippingEasyService;
 use App\Services\Fulfillment\ShipStationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class SettingsController extends Controller
@@ -103,6 +104,11 @@ class SettingsController extends Controller
     {
         $orgId = $this->getOrganizationId();
 
+        $shipstationCredential = IntegrationCredential::where('organization_id', $orgId)
+            ->where('platform', 'shipstation')
+            ->where('is_active', true)
+            ->first();
+
         return Inertia::render('Fulfillment/Settings/Index', [
             'carriers' => CarrierAccount::where('organization_id', $orgId)->get(),
             'packagePresets' => PackagePreset::where('organization_id', $orgId)
@@ -115,16 +121,15 @@ class SettingsController extends Controller
                 'notifications' => OrganizationSettings::get($orgId, 'fulfillment_notifications', $this->getNotificationsDefaults()),
             ],
             'webhookUrl' => route('webhooks.easypost'),
-            'shipstationWebhookUrl' => route('webhooks.shipstation'),
+            'shipstationWebhookUrl' => $shipstationCredential
+                ? route('webhooks.shipstation', $this->ensureShipStationWebhookToken($shipstationCredential))
+                : null,
             'shippingEasyWebhookUrl' => route('webhooks.shippingeasy'),
             'easypostConnected' => IntegrationCredential::where('organization_id', $orgId)
                 ->where('platform', 'easypost')
                 ->where('is_active', true)
                 ->exists(),
-            'shipstationConnected' => IntegrationCredential::where('organization_id', $orgId)
-                ->where('platform', 'shipstation')
-                ->where('is_active', true)
-                ->exists(),
+            'shipstationConnected' => $shipstationCredential !== null,
             'shippingEasyConnected' => IntegrationCredential::where('organization_id', $orgId)
                 ->where('platform', 'shippingeasy')
                 ->where('is_active', true)
@@ -309,7 +314,33 @@ class SettingsController extends Controller
             return back()->withErrors(['shipstation' => 'Failed to connect: '.$e->getMessage()]);
         }
 
+        $this->ensureShipStationWebhookToken($credential);
+
         return back()->with('success', 'ShipStation credentials saved and verified.');
+    }
+
+    /**
+     * ShipStation webhooks are unsigned; the secret token in the URL identifies the org.
+     */
+    protected function ensureShipStationWebhookToken(IntegrationCredential $credential): string
+    {
+        $config = $credential->config ?? [];
+
+        if (empty($config['webhook_token'])) {
+            $config['webhook_token'] = Str::random(40);
+            $credential->update(['config' => $config]);
+
+            audit_event(
+                action: 'credential.webhook_token.generated',
+                description: 'Generated ShipStation webhook token',
+                subject: $credential,
+                metadata: ['credential_id' => $credential->id, 'platform' => 'shipstation', 'source' => 'web'],
+                severity: 'info',
+                category: 'integration',
+            );
+        }
+
+        return $config['webhook_token'];
     }
 
     public function storeShippingEasyCredentials(Request $request)

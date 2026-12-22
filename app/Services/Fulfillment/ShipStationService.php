@@ -40,7 +40,7 @@ class ShipStationService
             throw new Exception('ShipStation integration not configured for this organization.');
         }
 
-        $this->apiKey = $credential->client_id;
+        $this->apiKey = $credential->decrypted_client_id;
         $this->apiSecret = $credential->decrypted_client_secret;
     }
 

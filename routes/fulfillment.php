@@ -125,7 +125,7 @@ Route::post('/webhooks/easypost', [TrackingWebhookController::class, 'handleEasy
     ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)
     ->name('webhooks.easypost');
 
-Route::post('/webhooks/shipstation', [ShipStationWebhookController::class, 'handle'])
+Route::post('/webhooks/shipstation/{token}', [ShipStationWebhookController::class, 'handle'])
     ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)
     ->name('webhooks.shipstation');
 
