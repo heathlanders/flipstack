@@ -800,12 +800,17 @@ class ProcessQueueItem implements ShouldQueue
 
     /**
      * Decide whether research output must be human-reviewed regardless of numeric score:
-     * low/none identification confidence, product not identified, or no relevant images.
+     * manual research needed, low/none identification confidence, product not identified,
+     * or no relevant images.
      */
     protected function requiresHumanReview(?array $researchData): bool
     {
         if (empty($researchData)) {
             return false;
+        }
+
+        if (! empty($researchData['manual_research_needed'])) {
+            return true;
         }
 
         $idResult = $researchData['stage1_identification']['identification_results'] ?? [];

@@ -4,6 +4,8 @@ The ProductResearchOrchestrator is the core AI-powered research engine that coor
 
 **Evidence-first grounding (2026-06):** Before Stage 1, the orchestrator runs `gatherMarketEvidence()` -- a raw-identifier eBay search whose listing titles are passed into Stage 1 identification as authoritative ground truth. This keeps the model from hallucinating an identity from a similarly-named brand (the failure that turned a Protech Rheem furnace ignition part into a "PC power supply" with sandal images). The identifier is universal, so this grounding works for any product regardless of whether a category-specific prompt exists.
 
+**No listings, no market data:** The Gemini calls have no search tool. Sold listings, active listings, prices, images and links are therefore never taken from model text: `App\Services\AI\ModelOutput::withoutSources()` drops those fields and strips URLs from every Stage 1 and Stage 2 response, and `market_pricing` is filled only from eBay API results. When eBay returns nothing, the item gets the manual-research template and always lands in `needs_review`.
+
 ## Table of Contents
 
 1. [Overview](#overview)
@@ -63,10 +65,10 @@ The orchestrator is called by the `ProcessQueueItem` job as **Step 4** of the 8-
          +------------------+   +-------------------------------+
          | ProductIdent-    |   | Strategy Selector             |
          | ificationService |   |   1. High-confidence eBay     |
-         |                  |   |   2. Confident web research   |
-         | Gemini 2.5 Flash |   |   3. Standard eBay + ID      |
-         | (temp 0.1)       |   |   4. Fallback web research   |
-         +--------+---------+   |   5. Enhanced template        |
+         |                  |   |   2. Standard eBay + ID       |
+         | Gemini 2.5 Flash |   |   3. Manual-research template |
+         | (temp 0.1)       |   |                               |
+         +--------+---------+   |                               |
                   |             +------+--------+-------+------+
                   |                    |        |       |
                   v                   v        v       v
@@ -202,13 +204,6 @@ The orchestrator exposes three public methods that all route to the same two-sta
     "confidence_factors": ["Factor 1", "Factor 2"]
   },
   "technical_specifications": { ... },
-  "source_links": [
-    {
-      "type": "manufacturer_datasheet",
-      "url": "https://...",
-      "description": "Official documentation"
-    }
-  ],
   "search_strategy_for_stage2": {
     "primary_search_terms": ["Fortinet", "FS-148F"],
     "secondary_search_terms": ["FortiSwitch", "48-port"],
@@ -259,17 +254,15 @@ Computed:
 
 ## Strategy Selection
 
-The orchestrator cascades through five strategies. Each strategy is attempted in order; if it returns a valid result, that result is used. If it fails or returns null, the next strategy is tried.
+The orchestrator cascades through three strategies. Each strategy is attempted in order; if it returns a valid result, that result is used. If it fails or returns null, the next strategy is tried.
 
 ### Decision Tree
 
 | Strategy | Conditions | Services Used | `search_method` Value |
 |----------|-----------|---------------|----------------------|
 | **1. High-confidence eBay** | Stage 1 confidence = `high` AND product identified AND eBay Browse available | `EbayBrowseService` -> `GeminiProductResearch.enrichWithEbayDataAndIdentification()` | `high_confidence_ebay` |
-| **2. Confident web research** | Stage 1 confidence = `high` or `medium` AND product identified | `GeminiProductResearch.researchWithIdentification()` | `confident_web_research` |
-| **3. Standard eBay + ID** | Product identified (any confidence) AND eBay Browse available | `EbayBrowseService` -> `GeminiProductResearch.enrichWithEbayDataAndIdentification()` | `standard_ebay_with_id` |
-| **4. Fallback web research** | Gemini API available (no other conditions) | `GeminiProductResearch.researchWithIdentification()` | `fallback_web_research` |
-| **5. Enhanced template** | All above strategies failed | None (generates template from available data) | `two_stage_template` |
+| **2. Standard eBay + ID** | Product identified (any confidence) AND eBay Browse available | `EbayBrowseService` -> `GeminiProductResearch.enrichWithEbayDataAndIdentification()` | `standard_ebay_with_id` |
+| **3. Manual-research template** | No eBay listings, or enrichment failed | None (generates template from available data) | `two_stage_template` |
 
 ### Strategy Details
 
@@ -280,29 +273,19 @@ The orchestrator cascades through five strategies. Each strategy is attempted in
 - If listings found, passes them to Gemini for enrichment with identification context
 - Result includes eBay market data + AI-generated listing optimization
 
-**Strategy 2: Confident Web Research**
-- Passes Stage 1 identification results directly to Gemini for web-based research
-- Gemini uses the confirmed product identity to perform targeted research
-- Returns product details, market pricing, and listing optimization
-- Must pass `hasSubstantialData()` check (non-empty brand, model, title, description, or pricing)
-
-**Strategy 3: Standard eBay Search**
+**Strategy 2: Standard eBay Search**
 - Uses `comprehensive_query` or `manufacturer_part_number` as search query
 - Same eBay search + Gemini enrichment flow as Strategy 1
 - Wider search, lower confidence threshold
 
-**Strategy 4: Fallback Web Research**
-- Same as Strategy 2 but accepts any identification (even low/no confidence)
-- Last attempt at AI-powered research before template fallback
-
-**Strategy 5: Enhanced Template**
+**Strategy 3: Manual-Research Template**
 - Generates a structured template with `manual_research_needed: true`
 - Populates whatever fields are available from Stage 1 and queue item data
-- Sets `user_action_required: true` -- requires manual human research
+- Sets `user_action_required: true` -- `ProcessQueueItem` never lets it past `needs_review`
 
 ### Query Building (`buildOptimizedSearchQuery`)
 
-For Strategies 1 and 3, the eBay search query is built with priority ordering:
+For Strategies 1 and 2, the eBay search query is built with priority ordering:
 
 ```
 1. Brand (if available)
@@ -401,14 +384,10 @@ listings. Removed 2026-06.
 | Top P | `0.7` |
 | Top K | `20` |
 | Timeout | `90s` |
-| Result cache | `stage2_research_{md5(inputs)}`, TTL 72 hours (3 days) |
 
 Stage 2 is **locked to the Stage 1 identity**: the enrichment prompt instructs the model to enrich (specs, pricing, listing copy) the product Stage 1 identified, not to re-identify or reinterpret the brand. Low confidence stays low.
 
-**Two Methods:**
-
-1. **`researchWithIdentification()`** -- Pure web research guided by Stage 1 results. Used by Strategies 2 and 4.
-2. **`enrichWithEbayDataAndIdentification()`** -- eBay data enrichment with Stage 1 context. Used by Strategies 1 and 3.
+**`enrichWithEbayDataAndIdentification()`** -- eBay data enrichment with Stage 1 context. Used by Strategies 1 and 2.
 
 **Pricing Calculation (enrichment path):**
 - Collects all prices from active listings where `price > 0`
@@ -528,7 +507,6 @@ The return value of `researchWithTwoStageProcess()` varies by strategy, but alwa
   "stage1_identification": { ... },
   "identification_confidence": "high",
   "identification_reasoning": "Expert analysis...",
-  "identification_sources": [ ... ],
 
   "search_method": "high_confidence_ebay",
   "data_source": "stage2_ebay_enrichment",
@@ -557,9 +535,9 @@ The return value of `researchWithTwoStageProcess()` varies by strategy, but alwa
 }
 ```
 
-### Strategy 5 Template Schema
+### Strategy 3 Template Schema
 
-When all strategies fail, the enhanced template returns:
+When there are no eBay listings to work from, the template returns:
 
 ```json
 {
@@ -638,12 +616,11 @@ The `ProcessQueueItem` job wraps the orchestrator output and stores it in `Produ
 
 ## Caching Strategy
 
-Five independent cache layers prevent redundant API calls:
+Four independent cache layers prevent redundant API calls:
 
 | Service | Cache Key Pattern | TTL | Store |
 |---------|------------------|-----|-------|
 | `ProductIdentificationService` | `expert_identification_{md5(id+updated_at+category+product_category+evidence_titles)}` | 24 hours | Default (Redis) |
-| `GeminiProductResearch` (web) | `stage2_research_{md5(inputs)}` | 72 hours | Default (Redis) |
 | `EbayBrowseService` (token) | `ebay_oauth_token` | 110 minutes | Default (Redis) |
 | `EbayBrowseService` (results) | `ebay_browse_smart_{md5(query)}` | 6 hours | Default (Redis) |
 | `EbaySoldListingsService` | `ebay_sold_smart_{md5(query)}` | 6 hours | Default (Redis) |
@@ -694,9 +671,9 @@ $status = $limiter->getStatus();
 
 The system is designed to produce results even when individual services fail:
 
-1. **Stage 1 failure does not block Stage 2.** If `ProductIdentificationService` is unavailable or throws an exception, the orchestrator proceeds to Stage 2 with `$identificationResults = null`. Strategy selection adjusts accordingly (Strategies 1-3 require identification, so they are skipped).
+1. **Stage 1 failure does not block Stage 2.** If `ProductIdentificationService` is unavailable or throws an exception, the orchestrator proceeds to Stage 2 with `$identificationResults = null`. Strategy selection adjusts accordingly (Strategies 1 and 2 require identification, so the item goes to manual research).
 
-2. **Strategy cascade.** Each strategy catches its own exceptions. A failed strategy logs the error and falls through to the next strategy. Only after all five strategies fail does the orchestrator return a template result (Strategy 5 never throws).
+2. **Strategy cascade.** Each strategy catches its own exceptions. A failed strategy logs the error and falls through to the next strategy. If both eBay strategies fail, the orchestrator returns the manual-research template (Strategy 3 never throws).
 
 3. **Service availability checks.** Every service implements `isAvailable()` that is checked before use:
    - `ProductIdentificationService::isAvailable()` -- has Gemini API key
@@ -869,9 +846,9 @@ docker exec ecommerce_app php artisan tinker --execute="
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| All items get `two_stage_template` method | Gemini API key missing or invalid | Check `IntegrationCredential` for `gemini` platform |
-| Stage 1 returns null, Stage 2 falls to Strategy 4 | Gemini API timeout or quota exceeded | Check Gemini API dashboard; increase timeout if needed |
-| eBay strategies skipped (Strategies 1, 3) | eBay credentials not configured | Check `config/services.php` eBay settings and `IntegrationCredential` for `ebay` platform |
+| All items get `two_stage_template` method | eBay returned no listings, or eBay/Gemini credentials missing or invalid | Check `IntegrationCredential` for `ebay` and `gemini` platforms |
+| Stage 1 returns null, Stage 2 falls to Strategy 3 | Gemini API timeout or quota exceeded | Check Gemini API dashboard; increase timeout if needed |
+| eBay strategies skipped (Strategies 1, 2) | eBay credentials not configured | Check `config/services.php` eBay settings and `IntegrationCredential` for `ebay` platform |
 | `quality_score = 0` | Validator can't find expected fields in nested data | Check `flattenForValidation()` mapping in `ProcessQueueItem` |
 | Rate limit errors in logs | Too many concurrent queue workers hitting eBay | Reduce Horizon worker count or increase rate limit window |
 

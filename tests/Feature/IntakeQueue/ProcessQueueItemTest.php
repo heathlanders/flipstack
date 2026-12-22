@@ -268,6 +268,26 @@ class ProcessQueueItemTest extends TestCase
         $this->assertContains($fresh->processing_status, ['needs_review', 'needs_major_review']);
     }
 
+    public function test_manual_research_template_always_needs_review(): void
+    {
+        $queueItem = $this->createPendingQueueItem();
+
+        // Placeholder text fills enough fields to score 0.7, which would otherwise pass as a minor review.
+        $this->executeJobWithMocks($queueItem, [
+            'researchData' => [
+                'product_identity' => ['brand' => 'NCR', 'model' => '7167', 'title' => 'Product Requires Manual Research'],
+                'product_details' => ['description' => 'Product information not available through automated research'],
+                'market_pricing' => ['ebay_sold_listings' => [], 'ebay_active_listings' => [], 'recommended_list_price' => 0],
+                'listing_optimization' => [],
+                'data_source' => 'enhanced_template',
+                'manual_research_needed' => true,
+            ],
+            'qualityScore' => 65,
+        ]);
+
+        $this->assertSame('needs_review', $queueItem->fresh()->processing_status);
+    }
+
     // =============================================
     // Enriched Data Tests
     // =============================================

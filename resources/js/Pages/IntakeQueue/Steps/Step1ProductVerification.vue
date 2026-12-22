@@ -293,13 +293,6 @@ const priceStats = computed(() => {
     };
 });
 
-const identificationSources = computed(() => {
-    const s = researchData.value?.identification_sources
-        || stage1.value?.source_links
-        || [];
-    return Array.isArray(s) ? s.filter(x => x && (x.url || x.description)) : [];
-});
-
 const searchTerms = computed(() => {
     const strat = stage1.value?.search_strategy_for_stage2;
     const primary = strat?.primary_search_terms || [];
@@ -316,7 +309,7 @@ const searchMethodLabel = computed(() => {
 // Is there enough deep evidence to justify a dedicated panel?
 const hasEvidence = computed(() =>
     !!(mostLikelyProduct.value || idReasoning.value || activeListings.value.length
-        || soldListings.value.length || identificationSources.value.length
+        || soldListings.value.length
         || searchTerms.value.length || priceStats.value)
 );
 
@@ -965,35 +958,7 @@ const manualOverride = () => {
                         </div>
                     </div>
 
-                    <!-- C. Reference documentation -->
-                    <div v-if="identificationSources.length" class="pt-1">
-                        <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">Reference Sources</h4>
-                        <div class="space-y-2">
-                            <component
-                                :is="source.url ? 'a' : 'div'"
-                                v-for="(source, index) in identificationSources"
-                                :key="'src' + index"
-                                :href="source.url || undefined"
-                                :target="source.url ? '_blank' : undefined"
-                                rel="noopener"
-                                class="flex items-start gap-3 p-3 bg-gray-50 dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-700"
-                                :class="source.url ? 'hover:border-indigo-300 dark:hover:border-indigo-600 transition' : ''"
-                            >
-                                <svg class="w-4 h-4 mt-0.5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5m6.656-6.656l1.5-1.5a4 4 0 015.656 5.656l-3 3a4 4 0 01-5.656 0"/>
-                                </svg>
-                                <div class="min-w-0 flex-1">
-                                    <div v-if="source.type" class="text-xs font-medium text-gray-800 dark:text-gray-200 capitalize">
-                                        {{ String(source.type).replace(/_/g, ' ') }}
-                                    </div>
-                                    <div v-if="source.description" class="text-xs text-gray-600 dark:text-gray-400">{{ source.description }}</div>
-                                    <div v-if="source.url" class="text-xs text-indigo-600 dark:text-indigo-400 truncate">{{ source.url }}</div>
-                                </div>
-                            </component>
-                        </div>
-                    </div>
-
-                    <!-- D. Search transparency -->
+                    <!-- C. Search transparency -->
                     <div v-if="searchTerms.length || searchMethodLabel || (researchSummary && researchSummary.sources_count)" class="pt-1">
                         <h4 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">How We Searched</h4>
                         <div class="space-y-3">

@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Integration\IntegrationCredential;
+use App\Services\AI\ModelOutput;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Log;
  * - Uses Stage 1 identification results to guide research
  * - Focuses on listing optimization, pricing, and market data
  * - Leverages confirmed product identity for better search accuracy
- * - Integrates eBay data when available
+ * - Runs only on real eBay listings; without them the item goes to manual research
  */
 class GeminiProductResearch
 {
@@ -53,32 +53,6 @@ class GeminiProductResearch
     public function isAvailable(): bool
     {
         return ! empty($this->apiKey);
-    }
-
-    /**
-     * STAGE 2 - Main research method using Stage 1 identification results
-     */
-    public function researchWithIdentification(?array $identificationResults, array $identifiers, string $productType = 'complete_unit', ?string $brand = null, ?array $keywords = null, ?array $ebayAspectsContext = null): ?array
-    {
-        if (! $this->isAvailable()) {
-            Log::warning('Stage 2 research unavailable - no API key configured');
-
-            return null;
-        }
-
-        // Build cache key including identification results and aspects context
-        $cacheKey = 'stage2_research_'.md5(
-            json_encode($identificationResults).
-            json_encode($identifiers).
-            $productType.
-            ($brand ?? '').
-            implode(',', $keywords ?? []).
-            ($ebayAspectsContext['category_id'] ?? '')
-        );
-
-        return Cache::remember($cacheKey, 60 * 24 * 3, function () use ($identificationResults, $identifiers, $productType, $brand, $keywords, $ebayAspectsContext) {
-            return $this->performStage2Research($identificationResults, $identifiers, $productType, $brand, $keywords, $ebayAspectsContext);
-        });
     }
 
     /**
@@ -154,6 +128,9 @@ class GeminiProductResearch
                 return null;
             }
 
+            // The model has no search tool: listings, prices and images are set below from eBay data only.
+            $data = ModelOutput::withoutSources($data);
+
             // Merge Stage 1 identification results
             $data = $this->mergeIdentificationResults($data, $identificationResults);
 
@@ -203,77 +180,6 @@ class GeminiProductResearch
 
         } catch (\Exception $e) {
             Log::error('Stage 2 enrichment exception', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return null;
-        }
-    }
-
-    /**
-     * STAGE 2 - Full web research using identification results
-     */
-    protected function performStage2Research(?array $identificationResults, array $identifiers, string $productType, ?string $brand, ?array $keywords, ?array $ebayAspectsContext = null): ?array
-    {
-        $prompt = $this->buildStage2WebResearchPrompt($identificationResults, $identifiers, $productType, $brand, $keywords, $ebayAspectsContext);
-
-        try {
-            Log::info('Stage 2: Full web research with identification context', [
-                'has_identification' => ! empty($identificationResults),
-                'identification_confidence' => $identificationResults['identification_results']['identification_confidence'] ?? 'none',
-            ]);
-
-            $response = Http::withHeaders([
-                'x-goog-api-key' => $this->apiKey,
-                'Content-Type' => 'application/json',
-            ])->retry(3, fn (int $attempt) => $attempt * 2000, function ($exception) {
-                // Gemini 503 (overloaded) / 429 (rate limit) are transient; retry with backoff
-                // instead of dropping the item straight to the manual-research template.
-                return $exception instanceof ConnectionException
-                    || in_array($exception->response?->status(), [429, 503], true);
-            }, throw: false)->timeout(90)->post("{$this->baseUrl}/gemini-2.5-flash:generateContent", [
-                'contents' => [[
-                    'parts' => [['text' => $prompt]],
-                ]],
-                'generationConfig' => [
-                    // Low temperature to keep Stage 2 from re-inventing the Stage 1 identity.
-                    'temperature' => 0.1,
-                    'topP' => 0.7,
-                    'topK' => 20,
-                ],
-            ]);
-
-            if (! $response->successful()) {
-                Log::error('Stage 2 web research failed', [
-                    'status' => $response->status(),
-                ]);
-
-                return null;
-            }
-
-            $content = $response->json('candidates.0.content.parts.0.text');
-            $jsonContent = $this->extractJson($content);
-            $data = json_decode($jsonContent, true);
-
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                Log::error('Failed to parse Stage 2 web research JSON', [
-                    'error' => json_last_error_msg(),
-                ]);
-
-                return null;
-            }
-
-            // Merge Stage 1 identification results
-            $data = $this->mergeIdentificationResults($data, $identificationResults);
-            $data['data_source'] = 'stage2_web_research';
-            $data['research_stage'] = 'stage_2_complete';
-
-            Log::info('Stage 2: Web research successful');
-
-            return $data;
-
-        } catch (\Exception $e) {
-            Log::error('Stage 2 web research exception', [
                 'error' => $e->getMessage(),
             ]);
 
@@ -379,8 +285,7 @@ Return in this JSON structure:
     "weight": "",
     "dimensions": "",
     "package_contents": [],
-    "warranty": "",
-    "technical_documentation_links": []
+    "warranty": ""
   },
   "listing_optimization": {
     "suggested_title": "SEO-optimized title",
@@ -411,7 +316,6 @@ Return in this JSON structure:
     "similar_products": [
       {
         "product_name": "",
-        "price_range": "",
         "key_differentiators": []
       }
     ],
@@ -459,171 +363,6 @@ Example for a server:
 ]
 
 If the product is NOT a complete unit with internal components (e.g., it is a single part, accessory, cable, or simple consumer product), omit the "component_breakdown" field entirely.
-
-Return ONLY valid JSON (no markdown, no explanations).
-PROMPT;
-    }
-
-    /**
-     * Build Stage 2 web research prompt using identification results
-     */
-    protected function buildStage2WebResearchPrompt(?array $identificationResults, array $identifiers, string $productType, ?string $brand, ?array $keywords, ?array $ebayAspectsContext = null): string
-    {
-        $productContext = match ($productType) {
-            'complete_unit' => 'Complete standalone product',
-            'replacement_part' => 'Replacement part or component',
-            'accessory' => 'Accessory or add-on',
-            default => '',
-        };
-
-        $brandText = $brand ?: '';
-        $keywordsText = $keywords ? implode(', ', $keywords) : '';
-        $searchTerm = $identifiers['comprehensive_query'] ?? $identifiers['manufacturer_part_number'] ?? '';
-
-        // Extract identification information and search strategy
-        $identificationInfo = '';
-        $searchStrategy = [];
-        if (! empty($identificationResults)) {
-            $idResult = $identificationResults['identification_results'] ?? [];
-            $mostLikely = $idResult['most_likely_product'] ?? [];
-            $searchStrategy = $identificationResults['search_strategy_for_stage2'] ?? [];
-
-            $identificationInfo = 'STAGE 1 IDENTIFICATION RESULTS:
-Product Identified: '.($idResult['product_identified'] ? 'YES' : 'NO').'
-Confidence: '.($idResult['identification_confidence'] ?? 'none').'
-Product Name: '.($mostLikely['product_name'] ?? 'Unknown').'
-Complete Part Number: '.($mostLikely['complete_part_number'] ?? 'N/A').'
-Reasoning: '.($idResult['reasoning'] ?? '').'
-
-RECOMMENDED SEARCH APPROACH:
-Primary Terms: '.implode(', ', $searchStrategy['primary_search_terms'] ?? []).'
-Secondary Terms: '.implode(', ', $searchStrategy['secondary_search_terms'] ?? []).'
-Strategy: '.($searchStrategy['recommended_approach'] ?? 'standard web search');
-        }
-
-        $ebayAspectsSection = $this->buildEbayAspectsPromptSection($ebayAspectsContext);
-
-        return <<<PROMPT
-STAGE 2: COMPREHENSIVE WEB RESEARCH & MARKET ANALYSIS
-
-{$identificationInfo}
-
-SEARCH PARAMETERS:
-Primary Search Term: {$searchTerm}
-Brand: {$brandText}
-Keywords: {$keywordsText}
-Product Type: {$productContext}
-{$ebayAspectsSection}
-
-TASK: Using Stage 1 identification results, perform comprehensive web research to gather:
-1. Complete product specifications and documentation
-2. Current market pricing from multiple sources
-3. eBay sold/active listings with direct links
-4. Listing optimization recommendations
-5. Competitive analysis
-
-IMPORTANT: For upc and ean fields, only provide confirmed numeric digits (e.g. "012345678901"). If you cannot find a verified barcode, return an empty string "". Never return "N/A", "unknown", "varies", or any placeholder text.
-
-Search the web extensively using the Stage 1 recommended approach and return comprehensive data:
-
-{
-  "product_identity": {
-    "brand": "{$brandText}",
-    "model": "",
-    "manufacturer_part_number": "",
-    "verified_complete_part_number": "",
-    "upc": "",
-    "ean": "",
-    "title": "",
-    "category": "",
-    "subcategory": ""
-  },
-  "product_details": {
-    "condition": "new/used/refurbished/discontinued",
-    "description": "",
-    "key_features": [],
-    "specifications": {
-      "key": "value for each specification as individual entries, use eBay aspect names from EBAY ITEM SPECIFICS section as keys when available"
-    },
-    "weight": "",
-    "dimensions": "",
-    "package_contents": [],
-    "warranty": ""
-  },
-  "market_pricing": {
-    "ebay_sold_listings": [
-      {
-        "title": "",
-        "price": 0,
-        "condition": "",
-        "sold_date": "",
-        "shipping": 0,
-        "total_price": 0,
-        "link": "https://www.ebay.com/itm/...",
-        "seller_feedback": ""
-      }
-    ],
-    "ebay_active_listings": [
-      {
-        "title": "",
-        "price": 0,
-        "condition": "",
-        "seller_name": "",
-        "link": "https://www.ebay.com/itm/...",
-        "thumbnail": ""
-      }
-    ],
-    "other_sources": [
-      {
-        "source": "Amazon/etc",
-        "price": 0,
-        "condition": "",
-        "link": ""
-      }
-    ],
-    "recommended_list_price": 0,
-    "pricing_confidence": "high/medium/low",
-    "pricing_analysis": ""
-  },
-  "listing_optimization": {
-    "suggested_title": "",
-    "primary_keywords": [],
-    "bullet_points": [],
-    "platform_specific_tips": {}
-  },
-  "verification_against_stage1": {
-    "stage1_confirmation": "confirmed/partial/conflicted",
-    "additional_findings": "",
-    "confidence_assessment": ""
-  },
-  "data_sources": [],
-  "search_metadata": {
-    "search_performed_at": "",
-    "total_sources_checked": 0,
-    "stage1_integration": true
-  }
-}
-
-CRITICAL REQUIREMENTS:
-1. Use Stage 1 identification results to guide search
-2. Include direct links to ALL eBay listings found
-3. Verify findings against Stage 1 results
-4. Focus on confirmed product identity from Stage 1
-5. Provide comprehensive market data
-6. If this is a complete unit, include a "component_breakdown" array (see below)
-
-COMPLETE UNIT COMPONENT BREAKDOWN:
-If the product type is "Complete standalone product" AND it is a device/machine/system that contains removable/sellable internal components (e.g., servers, computers, networking equipment, medical devices), include a "component_breakdown" array at the root level of your JSON response. This identifies all internal parts that could be individually sold if the unit were disassembled.
-
-For each component, provide:
-- "name": Full descriptive name (e.g., "Samsung 32GB DDR4-2933 ECC RDIMM")
-- "part_number": Exact manufacturer part number if known (e.g., "M393A4K40CB2-CVF")
-- "manufacturer": Component manufacturer
-- "quantity": How many are installed in this unit
-- "category": Component type (CPU, RAM, HDD, SSD, PSU, GPU, NIC, RAID, Chassis, Motherboard, etc.)
-- "specs": Object with key specifications (capacity, speed, form factor, interface, etc.)
-
-If the product is NOT a complete unit with internal components, omit the "component_breakdown" field entirely.
 
 Return ONLY valid JSON (no markdown, no explanations).
 PROMPT;
@@ -695,11 +434,6 @@ SECTION;
         // Add identification confidence and reasoning
         $stage2Data['identification_confidence'] = $idResult['identification_confidence'] ?? 'none';
         $stage2Data['identification_reasoning'] = $idResult['reasoning'] ?? '';
-
-        // Add source links from Stage 1
-        if (! empty($identificationResults['source_links'])) {
-            $stage2Data['identification_sources'] = $identificationResults['source_links'];
-        }
 
         return $stage2Data;
     }
@@ -934,15 +668,6 @@ SECTION;
     }
 
     // Keep backward compatibility with original methods
-    public function research(string $searchTerm, string $searchType = 'part_number', ?string $userNotes = null, string $productType = 'complete_unit', ?string $brand = null, ?array $keywords = null): ?array
-    {
-        // Fallback to Stage 2 research without Stage 1 results
-        return $this->researchWithIdentification(null, [
-            'manufacturer_part_number' => $searchTerm,
-            'user_notes' => $userNotes,
-        ], $productType, $brand, $keywords);
-    }
-
     public function enrichWithEbayData(array $identifiers, array $ebayData, string $productType, ?string $brand = null, ?array $keywords = null): ?array
     {
         // Fallback to Stage 2 enrichment without Stage 1 results

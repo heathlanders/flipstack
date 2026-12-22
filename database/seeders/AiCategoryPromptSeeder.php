@@ -251,13 +251,6 @@ Return your expert analysis in this JSON structure:
       "environmental_specs": {}
     }
   },
-  "source_links": [
-    {
-      "type": "manufacturer_datasheet",
-      "url": "",
-      "description": "Official product documentation"
-    }
-  ],
   "search_strategy_for_stage2": {
     "primary_search_terms": [],
     "network_databases": ["Cisco", "Fortinet", "Juniper", "CDW", "SHI"],

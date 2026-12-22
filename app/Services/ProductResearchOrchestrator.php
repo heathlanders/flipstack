@@ -13,13 +13,12 @@ use Illuminate\Support\Facades\Log;
  * STAGE 1: Product Identification & Verification
  * - Identifies what the product actually is using category-specific prompts
  * - Provides reasoning and confidence levels
- * - Finds source links and references
  * - Determines optimal search strategy for Stage 2
  *
  * STAGE 2: Comprehensive Research & Listing Optimization
  * - Uses Stage 1 identification to guide targeted research
  * - Focuses on pricing, market data, and listing optimization
- * - Integrates eBay data when available
+ * - Requires real eBay listings; without them returns a manual-research template
  * - Produces listing-ready content
  *
  * Key Improvements:
@@ -27,7 +26,7 @@ use Illuminate\Support\Facades\Log;
  * - Confidence-based routing between research methods
  * - Integration of identification results into comprehensive research
  * - Enhanced search strategies based on product category
- * - Detailed reasoning and source validation
+ * - Detailed reasoning
  */
 class ProductResearchOrchestrator
 {
@@ -141,21 +140,9 @@ class ProductResearchOrchestrator
             }
         }
 
-        // STRATEGY 2: Medium/High confidence + Comprehensive web research
-        if (in_array($confidence, ['high', 'medium']) && $productIdentified) {
-            Log::info('STRATEGY 2: Confident web research');
-
-            $webResult = $this->executeConfidentWebResearch($item, $identifiers, $identificationResults, $options);
-            if ($webResult && $this->hasSubstantialData($webResult)) {
-                $webResult['search_method'] = 'confident_web_research';
-
-                return $webResult;
-            }
-        }
-
-        // STRATEGY 3: Any identification + Standard eBay approach
+        // STRATEGY 2: Any identification + Standard eBay approach
         if ($productIdentified && $this->ebayBrowse->isAvailable()) {
-            Log::info('STRATEGY 3: Standard eBay with identification');
+            Log::info('STRATEGY 2: Standard eBay with identification');
 
             $standardResult = $this->executeStandardEbaySearch($item, $identifiers, $identificationResults, $options);
             if ($standardResult) {
@@ -165,20 +152,9 @@ class ProductResearchOrchestrator
             }
         }
 
-        // STRATEGY 4: Fallback web research (even with low/no confidence)
-        if ($this->research->isAvailable()) {
-            Log::info('STRATEGY 4: Fallback web research');
-
-            $fallbackResult = $this->executeFallbackWebResearch($item, $identifiers, $identificationResults, $options);
-            if ($fallbackResult) {
-                $fallbackResult['search_method'] = 'fallback_web_research';
-
-                return $fallbackResult;
-            }
-        }
-
-        // STRATEGY 5: Final fallback - enhanced template
-        Log::warning('STRATEGY 5: All strategies failed - creating enhanced template');
+        // STRATEGY 3: No real listings to ground on. The model has no search tool, so asking it
+        // for pricing here would only return invented results; send the item to manual research.
+        Log::warning('STRATEGY 3: No eBay data - manual research needed');
 
         return $this->createEnhancedTemplate($identifiers, $identificationResults, $item);
     }
@@ -235,29 +211,6 @@ class ProductResearchOrchestrator
     }
 
     /**
-     * Confident web research using identification results
-     */
-    protected function executeConfidentWebResearch(ProductIntakeQueue $item, array $identifiers, array $identificationResults, array $options = []): ?array
-    {
-        try {
-            $ebayAspectsContext = $options['ebay_aspects_context'] ?? null;
-
-            return $this->research->researchWithIdentification(
-                $identificationResults,
-                $identifiers,
-                $this->detectProductType($item->user_notes),
-                $item->brand,
-                $item->keywords,
-                $ebayAspectsContext
-            );
-        } catch (\Exception $e) {
-            Log::error('Confident web research failed', ['error' => $e->getMessage()]);
-
-            return null;
-        }
-    }
-
-    /**
      * Standard eBay search with identification context
      */
     protected function executeStandardEbaySearch(ProductIntakeQueue $item, array $identifiers, array $identificationResults, array $options = []): ?array
@@ -296,29 +249,6 @@ class ProductResearchOrchestrator
         }
 
         return null;
-    }
-
-    /**
-     * Fallback web research
-     */
-    protected function executeFallbackWebResearch(ProductIntakeQueue $item, array $identifiers, ?array $identificationResults, array $options = []): ?array
-    {
-        try {
-            $ebayAspectsContext = $options['ebay_aspects_context'] ?? null;
-
-            return $this->research->researchWithIdentification(
-                $identificationResults,
-                $identifiers,
-                $this->detectProductType($item->user_notes),
-                $item->brand,
-                $item->keywords,
-                $ebayAspectsContext
-            );
-        } catch (\Exception $e) {
-            Log::error('Fallback web research failed', ['error' => $e->getMessage()]);
-
-            return null;
-        }
     }
 
     /**
@@ -621,10 +551,6 @@ class ProductResearchOrchestrator
                 $template['product_identity']['manufacturer_part_number'] = $mostLikely['complete_part_number'];
             }
 
-            if (! empty($identificationResults['source_links'])) {
-                $template['identification_sources'] = $identificationResults['source_links'];
-            }
-
             $template['identification_available'] = true;
             $template['identification_confidence'] = $idResult['identification_confidence'] ?? 'none';
         }
@@ -654,21 +580,6 @@ class ProductResearchOrchestrator
         }
 
         return 'complete_unit';
-    }
-
-    protected function hasSubstantialData(?array $data): bool
-    {
-        if (! $data) {
-            return false;
-        }
-
-        return ! empty($data['product_identity']['brand'])
-            || ! empty($data['product_identity']['model'])
-            || ! empty($data['product_identity']['title'])
-            || ! empty($data['product_details']['description'])
-            || ! empty($data['market_pricing']['ebay_sold_listings'])
-            || ! empty($data['market_pricing']['ebay_active_listings'])
-            || ! empty($data['market_pricing']['recommended_list_price']);
     }
 
     protected function enhanceWithSupplierContext(array $data, array $supplierContext): array

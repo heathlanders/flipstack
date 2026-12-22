@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Catalog\ProductIntakeQueue;
 use App\Models\Integration\IntegrationCredential;
+use App\Services\AI\ModelOutput;
 use App\Services\AI\PromptService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
@@ -103,7 +104,7 @@ class ProductIdentificationService
             $item->id.$item->updated_at.$category.($item->product_category ?? '').implode('|', $evidenceTitles)
         );
 
-        return Cache::remember($cacheKey, 60 * 24, function () use ($item, $category, $evidenceTitles) {
+        return Cache::remember($cacheKey, now()->addDay(), function () use ($item, $category, $evidenceTitles) {
             return $this->performExpertIdentification($item, $category, $evidenceTitles);
         });
     }
@@ -514,6 +515,9 @@ EVIDENCE;
                 return null;
             }
 
+            // The model has no search tool, so any source or link it lists is invented.
+            $data = ModelOutput::withoutSources($data);
+
             // Add expert metadata
             $data['expert_analysis'] = true;
             $data['category_expertise'] = $category;
@@ -744,13 +748,6 @@ Return your expert analysis in this JSON structure:
       "environmental_specs": {}
     }
   },
-  "source_links": [
-    {
-      "type": "manufacturer_datasheet",
-      "url": "", 
-      "description": "Official product documentation"
-    }
-  ],
   "search_strategy_for_stage2": {
     "primary_search_terms": [],
     "network_databases": ["Cisco", "Fortinet", "Juniper", "CDW", "SHI"],

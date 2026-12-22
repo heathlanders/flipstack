@@ -83,10 +83,10 @@ listing_failed -> already_exists (conflict, manual resolution)
 | # | Strategy | Conditions | Services |
 |---|----------|-----------|----------|
 | 1 | High-confidence eBay | Stage1 confidence=high + identified + eBay available | EbayBrowse -> Gemini enrichment |
-| 2 | Confident web research | Stage1 high/medium + identified | Gemini research with ID context |
-| 3 | Standard eBay + ID | Identified (any confidence) + eBay available | EbayBrowse -> Gemini enrichment |
-| 4 | Fallback web research | Gemini available | Gemini research (accepts any ID) |
-| 5 | Enhanced template | All above failed | Template with manual_research_needed=true |
+| 2 | Standard eBay + ID | Identified (any confidence) + eBay available | EbayBrowse -> Gemini enrichment |
+| 3 | Manual-research template | No eBay listings, or enrichment failed | Template with manual_research_needed=true |
+
+The model has no search tool: `ModelOutput::withoutSources()` drops any listings, prices, images or links it writes. Market data comes only from eBay API results.
 
 ## Scoring Formula
 
@@ -98,7 +98,7 @@ final_confidence = min(1.0, base_confidence + completeness_boost + supplier_reli
 
 Status determination: >=0.8 && quality>=80 -> ready_for_listing; >=0.6 && quality>=60 -> needs_minor_review; >=0.4 -> needs_review; else needs_major_review.
 
-**Review guardrail** (`requiresHumanReview`): regardless of score, status is capped at `needs_review` when Stage 1 identification confidence is low/none, the product was not identified, or `no_relevant_images_found` was warned. A hallucinated/unverified item never auto-passes to `ready_for_listing`.
+**Review guardrail** (`requiresHumanReview`): regardless of score, status is capped at `needs_review` when the manual-research template was used, Stage 1 identification confidence is low/none, the product was not identified, or `no_relevant_images_found` was warned. A hallucinated/unverified item never auto-passes to `ready_for_listing`.
 
 ## enriched_data JSON Structure (top-level keys)
 
@@ -139,7 +139,6 @@ also created with `metadata.original_url` + `bg_removed` so the hub can revert/r
 | Service | Key Pattern | TTL |
 |---------|------------|-----|
 | ProductIdentificationService | `expert_identification_{md5(...)}` | 24h |
-| GeminiProductResearch | `stage2_research_{md5(inputs)}` | 72h |
 | EbayBrowseService (token) | `ebay_oauth_token` | 110min |
 | EbayBrowseService (results) | `ebay_browse_smart_{md5(query)}` | 6h |
 | EbaySoldListingsService | `ebay_sold_smart_{md5(query)}` | 6h |
