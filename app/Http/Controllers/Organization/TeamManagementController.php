@@ -518,7 +518,7 @@ class TeamManagementController extends Controller
      */
     public function addMember(Request $request, Team $team)
     {
-        $this->authorize('manageMembers', $team);
+        $this->authorize('addMember', $team);
 
         $request->validate([
             'user_id' => ['required', 'exists:users,id'],
@@ -560,7 +560,7 @@ class TeamManagementController extends Controller
      */
     public function removeMember(Request $request, Team $team, User $user)
     {
-        $this->authorize('manageMembers', $team);
+        $this->authorize('manageMember', [$team, $user]);
 
         try {
             if (! $user->isMemberOfTeam($team)) {
@@ -587,7 +587,7 @@ class TeamManagementController extends Controller
      */
     public function updateMemberRole(Request $request, Team $team, User $user)
     {
-        $this->authorize('manageMembers', $team);
+        $this->authorize('manageMember', [$team, $user]);
 
         $request->validate([
             'role_id' => ['required', 'exists:roles,id'],
@@ -599,6 +599,10 @@ class TeamManagementController extends Controller
 
         try {
             $role = Role::findOrFail($request->role_id);
+            if (! $request->user()->canGrantRole($role)) {
+                return back()->withErrors(['error' => 'You cannot assign a role above your own or outside your organization.']);
+            }
+
             $user->changeTeamRole($team, $role);
 
             $request->user()->logActivity('team_member_role_updated', "Updated {$user->name}'s role in {$team->name} to {$role->name}", [

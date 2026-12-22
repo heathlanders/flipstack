@@ -521,8 +521,8 @@ class EbayMarketplaceController extends Controller
                 'completed_at' => $job->completed_at?->toISOString(),
             ]);
 
-        // Failed jobs
-        $failedJobs = DB::table('failed_jobs')
+        // Failed jobs: failed_jobs is not org-scoped, so only super admins see it
+        $failedJobs = ! $request->user()->hasRole('super_admin') ? collect() : DB::table('failed_jobs')
             ->where('payload', 'like', '%ImportEbayInventory%')
             ->orderBy('failed_at', 'desc')
             ->take(3)
