@@ -19,6 +19,9 @@ return [
 
     'allowed_methods' => ['*'],
 
+    // '*' is deliberate: the eBay research Chrome extension calls the API from its
+    // popup origin. Safe because the API authenticates with bearer tokens and
+    // supports_credentials is false, so no cookie session is usable cross-origin.
     'allowed_origins' => ['*'],
 
     'allowed_origins_patterns' => [],

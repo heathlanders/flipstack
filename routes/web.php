@@ -13,7 +13,6 @@ use App\Http\Controllers\Organization\TeamManagementController;
 use App\Http\Controllers\Settings\CurrencyController;
 use App\Http\Controllers\User\RoleManagementController;
 use App\Http\Controllers\User\UserManagementController;
-use Illuminate\Foundation\Application;
 // Import Notification Controllers
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -23,8 +22,6 @@ Route::get('/', function () {
     return Inertia::render('Welcome', [
         'canLogin' => Route::has('login'),
         'canRegister' => Route::has('register'),
-        'laravelVersion' => Application::VERSION,
-        'phpVersion' => PHP_VERSION,
     ]);
 });
 
