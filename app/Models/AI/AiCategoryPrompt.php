@@ -41,12 +41,10 @@ class AiCategoryPrompt extends Model
     ];
 
     /**
-     * Valid prompt types
+     * Prompt types the pipeline reads. Older databases also hold stage2_* rows, which nothing uses.
      */
     public const PROMPT_TYPES = [
         'stage1_identification' => 'Stage 1: Initial Identification',
-        'stage2_research' => 'Stage 2: Detailed Research',
-        'stage2_ebay_enrichment' => 'Stage 2: eBay Enrichment',
     ];
 
     /**
@@ -114,6 +112,12 @@ class AiCategoryPrompt extends Model
                 $q->orWhere('organization_id', $organizationId);
             }
         });
+    }
+
+    /** Leaves out rows of types the pipeline no longer has. */
+    public function scopeInUse(Builder $query): Builder
+    {
+        return $query->whereIn('prompt_type', array_keys(self::PROMPT_TYPES));
     }
 
     public function scopeByCategory(Builder $query, string $categorySlug): Builder

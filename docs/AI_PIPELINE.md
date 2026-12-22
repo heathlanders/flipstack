@@ -39,7 +39,7 @@ php artisan intake:evaluate --live                # asks Gemini, costs money, ne
 
 It reports correct manufacturer, part number and product, items not identified, and answers that were confident and wrong.
 
-**There is no accuracy figure yet.** The set has four items, their labels are not confirmed, and the stored answers were written by hand to test the scorer. Real numbers need a live run on more items with checked labels.
+**There is no accuracy figure yet.** The set has four items, their labels were accepted by the owner but not independently checked, and the stored answers were written by hand to test the scorer. Real numbers need a live run on more items with checked labels.
 
 ## What is not built
 
@@ -47,4 +47,3 @@ It reports correct manufacturer, part number and product, items not identified, 
 - **Learning from corrections.** They are stored. Nothing reads them back into prompts or scores.
 - **Calibrated confidence.** The level is what the model says about itself.
 - **Fact-checking.** Specifications, descriptions and a UPC suggested by the model are not checked against another source.
-- **Stage 2 prompts in admin.** They can be edited there, but the pipeline does not use them.

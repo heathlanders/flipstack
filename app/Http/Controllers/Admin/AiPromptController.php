@@ -32,6 +32,7 @@ class AiPromptController extends Controller
         $organization = $user->organization;
 
         $query = AiCategoryPrompt::with(['creator', 'updater'])
+            ->inUse()
             ->forOrganization($organization?->id);
 
         // Search filter
@@ -103,14 +104,12 @@ class AiPromptController extends Controller
 
         // Stats
         $stats = [
-            'total' => AiCategoryPrompt::forOrganization($organization?->id)->count(),
-            'system' => AiCategoryPrompt::system()->count(),
-            'custom' => AiCategoryPrompt::forOrganization($organization?->id)->custom()->count(),
-            'active' => AiCategoryPrompt::forOrganization($organization?->id)->active()->count(),
+            'total' => AiCategoryPrompt::inUse()->forOrganization($organization?->id)->count(),
+            'system' => AiCategoryPrompt::inUse()->system()->count(),
+            'custom' => AiCategoryPrompt::inUse()->forOrganization($organization?->id)->custom()->count(),
+            'active' => AiCategoryPrompt::inUse()->forOrganization($organization?->id)->active()->count(),
             'by_type' => [
                 'stage1' => AiCategoryPrompt::forOrganization($organization?->id)->byType('stage1_identification')->count(),
-                'stage2_research' => AiCategoryPrompt::forOrganization($organization?->id)->byType('stage2_research')->count(),
-                'stage2_ebay' => AiCategoryPrompt::forOrganization($organization?->id)->byType('stage2_ebay_enrichment')->count(),
             ],
         ];
 
@@ -494,7 +493,7 @@ class AiPromptController extends Controller
         $user = $request->user();
         $organization = $user->organization;
 
-        $query = AiCategoryPrompt::forOrganization($organization?->id);
+        $query = AiCategoryPrompt::inUse()->forOrganization($organization?->id);
 
         // Export specific prompts if IDs provided
         if ($request->filled('ids')) {
@@ -556,6 +555,13 @@ class AiPromptController extends Controller
 
             DB::transaction(function () use ($content, $user, $organization, $resolution, &$imported, &$skipped) {
                 foreach ($content['prompts'] as $promptData) {
+                    // Older exports can hold prompt types nothing reads any more
+                    if (! isset(AiCategoryPrompt::PROMPT_TYPES[$promptData['prompt_type']])) {
+                        $skipped++;
+
+                        continue;
+                    }
+
                     // Check for existing prompt with same name/category/type
                     $existing = AiCategoryPrompt::where('organization_id', $organization?->id)
                         ->where('category_slug', $promptData['category_slug'])

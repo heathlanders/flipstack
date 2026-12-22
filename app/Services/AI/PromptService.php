@@ -189,11 +189,6 @@ GROUNDING;
                 'description' => 'Comprehensive prompt for detailed product analysis',
                 'content' => $this->getDetailedTemplate(),
             ],
-            'ebay' => [
-                'name' => 'eBay Enrichment Template',
-                'description' => 'Template optimized for eBay listing creation',
-                'content' => $this->getEbayTemplate(),
-            ],
         ];
     }
 
@@ -480,46 +475,6 @@ Return your expert analysis in this JSON structure:
     "primary_search_terms": [],
     "recommended_approach": ""
   }
-}
-
-Return ONLY valid JSON.
-PROMPT;
-    }
-
-    /**
-     * Get eBay enrichment template content
-     */
-    protected function getEbayTemplate(): string
-    {
-        return <<<'PROMPT'
-EBAY LISTING ENRICHMENT
-
-PRODUCT INFORMATION:
-- Brand: {brand}
-- Part Number: {manufacturer_part_number}
-- Model: {model_number}
-- Condition: {condition}
-- Notes: {user_notes}
-
-Create optimized eBay listing content:
-
-{
-  "listing_title": "60 character max, include brand, model, key features",
-  "item_specifics": {
-    "Brand": "",
-    "MPN": "",
-    "Model": "",
-    "Type": "",
-    "Condition": ""
-  },
-  "description_sections": {
-    "overview": "",
-    "specifications": "",
-    "condition_details": "",
-    "whats_included": ""
-  },
-  "suggested_categories": [],
-  "keywords": []
 }
 
 Return ONLY valid JSON.

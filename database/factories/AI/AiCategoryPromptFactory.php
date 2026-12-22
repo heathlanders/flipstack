@@ -107,22 +107,12 @@ class AiCategoryPromptFactory extends Factory
     }
 
     /**
-     * Stage 2 research prompt
+     * A Stage 2 row left over in an older database; nothing reads this type
      */
     public function stage2Research(): static
     {
         return $this->state(fn (array $attributes) => [
             'prompt_type' => 'stage2_research',
-        ]);
-    }
-
-    /**
-     * Stage 2 eBay enrichment prompt
-     */
-    public function stage2Ebay(): static
-    {
-        return $this->state(fn (array $attributes) => [
-            'prompt_type' => 'stage2_ebay_enrichment',
         ]);
     }
 

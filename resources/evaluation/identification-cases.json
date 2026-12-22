@@ -1,5 +1,5 @@
 {
-  "about": "Fixed items for `php artisan intake:evaluate`. Labels are unconfirmed until the owner checks them. Answers marked reconstructed were written by hand to exercise the scorer; they are not model output and say nothing about model accuracy.",
+  "about": "Fixed items for `php artisan intake:evaluate`. Labels were accepted by the owner on 2026-12-22 and not independently checked. Answers marked reconstructed were written by hand to exercise the scorer; they are not model output and say nothing about model accuracy.",
   "cases": [
     {
       "id": "furnace-ignition-control",
@@ -19,7 +19,7 @@
         "part_number": "62-24164-01",
         "product": ["ignition", "spark"]
       },
-      "label_confirmed": false,
+      "label_confirmed": true,
       "answer": {
         "source": "reconstructed",
         "identification_results": {
@@ -50,7 +50,7 @@
         "part_number": "7167",
         "product": ["printer"]
       },
-      "label_confirmed": false,
+      "label_confirmed": true,
       "answer": {
         "source": "reconstructed",
         "identification_results": {
@@ -81,7 +81,7 @@
         "part_number": "FS-148F-FPOE",
         "product": ["switch"]
       },
-      "label_confirmed": false,
+      "label_confirmed": true,
       "answer": {
         "source": "reconstructed",
         "identification_results": {
@@ -106,7 +106,7 @@
       },
       "evidence": [],
       "expected": { "identified": false },
-      "label_confirmed": false,
+      "label_confirmed": true,
       "answer": {
         "source": "reconstructed",
         "identification_results": {

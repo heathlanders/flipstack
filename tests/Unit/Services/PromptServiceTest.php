@@ -69,7 +69,6 @@ class PromptServiceTest extends TestCase
 
         $this->assertArrayHasKey('basic', $templates);
         $this->assertArrayHasKey('detailed', $templates);
-        $this->assertArrayHasKey('ebay', $templates);
 
         foreach ($templates as $template) {
             $this->assertArrayHasKey('name', $template);

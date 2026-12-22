@@ -431,8 +431,6 @@ function deletePrompt() {
 function getTypeBadgeClass(type) {
     const classes = {
         'stage1_identification': 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-        'stage2_research': 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-        'stage2_ebay_enrichment': 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
     };
     return classes[type] || 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
 }

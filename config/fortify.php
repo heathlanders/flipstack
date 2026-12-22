@@ -150,7 +150,7 @@ return [
     'registration_enabled' => (bool) env('REGISTRATION_ENABLED', false),
 
     'features' => [
-        // Public sign-up is off unless REGISTRATION_ENABLED=true (invite-only until billing exists)
+        // Public sign-up is off unless REGISTRATION_ENABLED=true
         ...(env('REGISTRATION_ENABLED', false) ? [Features::registration()] : []),
         Features::resetPasswords(),
         // Features::emailVerification(),

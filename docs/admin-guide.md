@@ -27,7 +27,7 @@ This guide covers the complete setup and management of your organization on the 
 
 ### Registration
 
-1. Navigate to the registration page and create an account with your name, email, and password.
+1. Public sign-up is off by default. Set `REGISTRATION_ENABLED=true`, then navigate to the registration page and create an account with your name, email, and password.
 2. Verify your email address via the confirmation link sent to your inbox.
 3. Log in to begin the onboarding process.
 

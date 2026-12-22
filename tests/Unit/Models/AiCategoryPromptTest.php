@@ -376,8 +376,6 @@ class AiCategoryPromptTest extends TestCase
         $types = AiCategoryPrompt::getPromptTypes();
 
         $this->assertArrayHasKey('stage1_identification', $types);
-        $this->assertArrayHasKey('stage2_research', $types);
-        $this->assertArrayHasKey('stage2_ebay_enrichment', $types);
     }
 
     public function test_static_get_standard_variables_returns_all_variables(): void

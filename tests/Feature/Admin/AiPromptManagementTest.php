@@ -9,6 +9,7 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\WithoutMiddleware;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class AiPromptManagementTest extends TestCase
@@ -105,6 +106,40 @@ class AiPromptManagementTest extends TestCase
             ->get(route('admin.ai-prompts.index', ['type' => 'stage1_identification']));
 
         $response->assertStatus(200);
+    }
+
+    public function test_unused_stage2_prompts_are_not_listed_exported_or_offered(): void
+    {
+        $used = AiCategoryPrompt::factory()->forOrganization($this->organization)->stage1()->create();
+        AiCategoryPrompt::factory()->forOrganization($this->organization)->stage2Research()->create();
+
+        $this->actingAs($this->user)
+            ->get(route('admin.ai-prompts.index'))
+            ->assertInertia(fn ($page) => $page
+                ->has('prompts.data', 1)
+                ->where('prompts.data.0.id', $used->id)
+                ->where('stats.total', 1)
+                ->where('prompt_types', ['stage1_identification' => 'Stage 1: Initial Identification']));
+
+        $this->actingAs($this->user)
+            ->get(route('admin.ai-prompts.export'))
+            ->assertJsonPath('count', 1);
+    }
+
+    public function test_import_skips_prompt_types_nothing_reads(): void
+    {
+        $row = fn (string $type) => [
+            'category_slug' => 'general', 'prompt_type' => $type, 'name' => $type, 'prompt_content' => 'Identify {brand}',
+        ];
+        $file = UploadedFile::fake()->createWithContent('prompts.json', json_encode([
+            'prompts' => [$row('stage1_identification'), $row('stage2_research')],
+        ]));
+
+        $this->actingAs($this->user)
+            ->post(route('admin.ai-prompts.import'), ['file' => $file])
+            ->assertSessionHas('success', 'Imported 1 prompts. Skipped 1.');
+
+        $this->assertDatabaseMissing('ai_category_prompts', ['prompt_type' => 'stage2_research']);
     }
 
     public function test_index_search_filters_by_name(): void
