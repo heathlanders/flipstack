@@ -12,6 +12,7 @@ use App\Models\Catalog\Brand;
 use App\Models\Catalog\Category;
 use App\Models\Catalog\Product;
 use App\Models\System\BulkOperationJob;
+use App\Models\User\UserActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -84,6 +85,14 @@ class BulkOperationsController extends Controller
             return response()->json(['success' => false, 'message' => 'Some products not found'], 403);
         }
 
+        // Category / brand targets must belong to the caller's org (the jobs run without a user, so no scope applies there)
+        foreach (['category_id' => 'categories', 'brand_id' => 'brands'] as $key => $table) {
+            $target = $v['data'][$key] ?? null;
+            if ($target && ! \Illuminate\Support\Facades\DB::table($table)->where('id', $target)->where('organization_id', $orgId)->exists()) {
+                return response()->json(['success' => false, 'message' => 'Invalid '.str_replace('_id', '', $key)], 422);
+            }
+        }
+
         $opType = match ($v['operation']) {
             'adjust_stock' => 'stock_adjustment', 'delete' => 'bulk_delete', default => 'bulk_update'
         };
@@ -93,6 +102,15 @@ class BulkOperationsController extends Controller
             'adjust_stock' => BulkStockAdjustment::class, 'update_category' => BulkCategoryUpdate::class, 'transfer_location' => BulkLocationTransfer::class, default => BulkProductUpdate::class
         };
         $jobClass::dispatch($job->id, $validIds, $v['data'], $orgId, $user->id);
+
+        UserActivityLog::log(
+            'product.bulk_operation_started',
+            "Started bulk {$v['operation']} on ".count($validIds).' products',
+            $user,
+            ['operation' => $v['operation'], 'count' => count($validIds), 'bulk_job_id' => $job->id, 'source' => 'web'],
+            'info',
+            'product',
+        );
 
         return response()->json(['success' => true, 'message' => 'Bulk operation started', 'job_id' => $job->id, 'total_items' => count($validIds)]);
     }

@@ -907,7 +907,7 @@ Route::middleware(['auth:sanctum'])->prefix('api/v1')->name('api.v1.')->group(fu
 // ================================
 // ADMIN - SUPPLIER SUBMISSIONS (Web Routes)
 // ================================
-Route::middleware(['auth:sanctum'])->prefix('admin/supplier-submissions')->name('admin.supplier-submissions.')->group(function () {
+Route::middleware(['auth:sanctum', 'can:admin.access'])->prefix('admin/supplier-submissions')->name('admin.supplier-submissions.')->group(function () {
     Route::get('/', [\App\Http\Controllers\Admin\SupplierSubmissionController::class, 'index'])->name('index');
     Route::get('/{submission}', [\App\Http\Controllers\Admin\SupplierSubmissionController::class, 'review'])->name('review');
     Route::post('/{submission}/approve', [\App\Http\Controllers\Admin\SupplierSubmissionController::class, 'approve'])->name('approve');

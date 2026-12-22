@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Catalog\Product;
 use App\Services\LabelPrintingService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class LabelPrintingController extends Controller
 {
@@ -18,10 +19,11 @@ class LabelPrintingController extends Controller
      */
     public function printSingle(Request $request, Product $product)
     {
+        $orgId = $request->user()->requireOrganizationId();
         $request->validate([
             'quantity' => 'integer|min:1|max:100',
-            'template_id' => 'nullable|exists:label_templates,id',
-            'printer_id' => 'nullable|exists:organization_printers,id',
+            'template_id' => ['nullable', Rule::exists('label_templates', 'id')->where('organization_id', $orgId)],
+            'printer_id' => ['nullable', Rule::exists('organization_printers', 'id')->where('organization_id', $orgId)],
         ]);
 
         $success = $this->labelService->printOnDemand(
@@ -42,12 +44,13 @@ class LabelPrintingController extends Controller
      */
     public function printBatch(Request $request)
     {
+        $orgId = $request->user()->requireOrganizationId();
         $request->validate([
             'product_ids' => 'required|array',
-            'product_ids.*' => 'exists:products,id',
+            'product_ids.*' => ['required', Rule::exists('products', 'id')->where('organization_id', $orgId)],
             'quantity' => 'integer|min:1|max:100',
-            'template_id' => 'nullable|exists:label_templates,id',
-            'printer_id' => 'nullable|exists:organization_printers,id',
+            'template_id' => ['nullable', Rule::exists('label_templates', 'id')->where('organization_id', $orgId)],
+            'printer_id' => ['nullable', Rule::exists('organization_printers', 'id')->where('organization_id', $orgId)],
         ]);
 
         $results = $this->labelService->printBatch(

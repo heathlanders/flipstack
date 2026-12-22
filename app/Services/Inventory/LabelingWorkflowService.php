@@ -359,11 +359,14 @@ class LabelingWorkflowService
             ->where(function ($q) {
                 $q->whereNull('max_capacity')
                     ->orWhereColumn('current_count', '<', 'max_capacity');
+            })
+            // Bins carry no organization_id; they belong to the org of their zone
+            ->whereHas('zone', function ($q) use ($product, $locationId) {
+                $q->withoutGlobalScopes()->where('organization_id', $product->organization_id);
+                if ($locationId) {
+                    $q->where('location_id', $locationId)->where('is_active', true);
+                }
             });
-
-        if ($locationId) {
-            $query->whereHas('zone', fn ($q) => $q->where('location_id', $locationId)->where('is_active', true));
-        }
 
         // Prefer bins in same zone as other products in same category
         if ($product->category_id) {

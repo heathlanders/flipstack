@@ -208,7 +208,8 @@ class MobileLabelingController extends Controller
             'location_id' => 'nullable|uuid|exists:inventory_locations,id',
         ]);
 
-        $product = \App\Models\Catalog\Product::findOrFail($request->product_id);
+        $organizationId = $this->getOrganizationId($request);
+        $product = \App\Models\Catalog\Product::where('organization_id', $organizationId)->findOrFail($request->product_id);
         $bin = $this->labelingService->suggestBin($product, $request->location_id);
 
         if (! $bin) {

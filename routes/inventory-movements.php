@@ -16,7 +16,7 @@ use App\Http\Controllers\Inventory\InventoryMovementController;
 |--------------------------------------------------------------------------
 */
 
-Route::prefix('inventory/movements')->name('inventory.movements.')->group(function () {
+Route::middleware(['auth:sanctum', 'can:inventory.view'])->prefix('inventory/movements')->name('inventory.movements.')->group(function () {
     Route::get('/', [InventoryMovementController::class, 'index'])->name('index');
     Route::get('/create', [InventoryMovementController::class, 'create'])->name('create');
     Route::post('/', [InventoryMovementController::class, 'store'])->name('store');
