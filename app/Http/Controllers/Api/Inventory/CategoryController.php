@@ -25,7 +25,7 @@ class CategoryController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
         $rootId = $request->get('root_id');
 
         $categories = $this->categoryService->getCategoryTree($organizationId, $rootId);
@@ -41,7 +41,7 @@ class CategoryController extends Controller
     public function store(StoreCategoryRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $data['organization_id'] = auth()->user()->current_organization_id;
+        $data['organization_id'] = auth()->user()->requireOrganizationId();
         $data['created_by'] = auth()->id();
 
         $category = $this->categoryService->createCategory($data);

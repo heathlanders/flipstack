@@ -17,7 +17,7 @@ class DashboardController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $orgId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $orgId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $printerQuery = OrganizationPrinter::where('organization_id', $orgId);
         $jobQuery = PrintJob::where('organization_id', $orgId);

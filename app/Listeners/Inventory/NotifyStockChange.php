@@ -74,11 +74,8 @@ class NotifyStockChange implements ShouldQueue
         // Base query for users in the organization
         $query = User::query();
 
-        // Filter by organization (supports both patterns)
-        $query->where(function ($q) use ($organizationId) {
-            $q->where('organization_id', $organizationId)
-                ->orWhere('current_organization_id', $organizationId);
-        });
+        // Filter by organization
+        $query->where('organization_id', $organizationId);
 
         // Filter by permission if the method exists
         if (method_exists(User::class, 'scopeWithPermission')) {

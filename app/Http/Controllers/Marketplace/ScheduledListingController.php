@@ -22,7 +22,7 @@ class ScheduledListingController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $listings = ScheduledListing::where('organization_id', $organizationId)
             ->with(['product', 'integrationCredential', 'creator'])
@@ -47,7 +47,7 @@ class ScheduledListingController extends Controller
     public function create(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $products = Product::where('organization_id', $organizationId)
             ->select('id', 'name', 'sku')
@@ -69,7 +69,7 @@ class ScheduledListingController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validated = $request->validate([
             'product_id' => 'required|uuid|exists:products,id',

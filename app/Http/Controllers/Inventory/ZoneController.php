@@ -24,7 +24,7 @@ class ZoneController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $locations = InventoryLocation::where('organization_id', $organizationId)
             ->select('id', 'name')
@@ -82,7 +82,7 @@ class ZoneController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validated = $request->validate([
             'location_id' => 'required|uuid|exists:inventory_locations,id',
@@ -139,7 +139,7 @@ class ZoneController extends Controller
     public function bins(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $locations = InventoryLocation::where('organization_id', $organizationId)
             ->select('id', 'name')
@@ -249,7 +249,7 @@ class ZoneController extends Controller
     public function show(Request $request, WarehouseZone $zone): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         abort_if($zone->organization_id !== $organizationId, 404);
 
@@ -314,7 +314,7 @@ class ZoneController extends Controller
     public function showBin(Request $request, WarehouseBin $bin): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $bin->load(['zone' => function ($q) {
             $q->withoutGlobalScopes()->with('location:id,name');

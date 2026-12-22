@@ -23,7 +23,7 @@ class BulkOperationsController extends Controller
     public function index(Request $request): Response
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
 
         $jobs = BulkOperationJob::where('organization_id', $orgId)
             ->where('user_id', $user->id)->orderBy('created_at', 'desc')->limit(10)->get();
@@ -46,7 +46,7 @@ class BulkOperationsController extends Controller
     public function preview(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $v = $request->validate(['product_ids' => 'required|array|min:1|max:1000', 'operation' => 'required|string', 'data' => 'required|array']);
 
         $products = Product::whereIn('id', $v['product_ids'])->where('organization_id', $orgId)->with(['category:id,name', 'brand:id,name'])->get();
@@ -72,7 +72,7 @@ class BulkOperationsController extends Controller
     public function execute(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $v = $request->validate(['product_ids' => 'required|array|min:1', 'operation' => 'required|string', 'data' => 'required|array', 'batch_size' => 'nullable|integer|min:10|max:500']);
 
         if ($v['operation'] === 'delete' && method_exists($user, 'hasPermission') && ! $user->hasPermission('inventory.delete')) {
@@ -100,7 +100,7 @@ class BulkOperationsController extends Controller
     public function getJobProgress(BulkOperationJob $job): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         if ($job->organization_id !== $orgId) {
             return response()->json(['message' => 'Not found'], 404);
         }
@@ -111,7 +111,7 @@ class BulkOperationsController extends Controller
     public function getJobErrors(BulkOperationJob $job): JsonResponse
     {
         $user = auth()->user();
-        if ($job->organization_id !== ($user->organization_id ?? $user->current_organization_id ?? 1)) {
+        if ($job->organization_id !== ($user->requireOrganizationId())) {
             return response()->json(['message' => 'Not found'], 404);
         }
 
@@ -121,7 +121,7 @@ class BulkOperationsController extends Controller
     public function cancelJob(BulkOperationJob $job): JsonResponse
     {
         $user = auth()->user();
-        if ($job->organization_id !== ($user->organization_id ?? $user->current_organization_id ?? 1)) {
+        if ($job->organization_id !== ($user->requireOrganizationId())) {
             return response()->json(['message' => 'Not found'], 404);
         }
         if (! $job->isCancellable()) {
@@ -135,7 +135,7 @@ class BulkOperationsController extends Controller
     public function retryJob(BulkOperationJob $job): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         if ($job->organization_id !== $orgId) {
             return response()->json(['message' => 'Not found'], 404);
         }
@@ -162,7 +162,7 @@ class BulkOperationsController extends Controller
     public function jobs(Request $request): Response|JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $jobs = BulkOperationJob::where('organization_id', $orgId)->when($request->get('user_only', true), fn ($q) => $q->where('user_id', $user->id))->when($request->get('status'), fn ($q, $s) => $q->where('status', $s))->orderBy('created_at', 'desc')->paginate(20);
 
         return $request->wantsJson() ? response()->json(BulkOperationResource::collection($jobs)) : Inertia::render('Inventory/BulkOperations/Jobs', ['jobs' => BulkOperationResource::collection($jobs)]);
@@ -171,7 +171,7 @@ class BulkOperationsController extends Controller
     public function showJob(BulkOperationJob $job): Response|JsonResponse
     {
         $user = auth()->user();
-        if ($job->organization_id !== ($user->organization_id ?? $user->current_organization_id ?? 1)) {
+        if ($job->organization_id !== ($user->requireOrganizationId())) {
             abort(404);
         }
 

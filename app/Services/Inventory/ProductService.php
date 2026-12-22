@@ -17,7 +17,7 @@ class ProductService
     public function create(array $data, User $user): Product
     {
         return DB::transaction(function () use ($data, $user) {
-            $organizationId = $user->organization_id ?? $user->current_organization_id ?? 1;
+            $organizationId = $user->requireOrganizationId();
 
             // Prepare product data
             $productData = array_merge($data, [

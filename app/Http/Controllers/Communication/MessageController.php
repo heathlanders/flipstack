@@ -26,7 +26,7 @@ class MessageController extends Controller
     public function inbox(Request $request): Response
     {
         $user = Auth::user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = MarketplaceMessage::where('organization_id', $organizationId)
             ->with(['customer', 'order', 'product:id,name,sku'])
@@ -92,7 +92,7 @@ class MessageController extends Controller
         ]);
 
         $user = Auth::user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         // Resolve eBay credential for the org to send reply via API
         $credential = IntegrationCredential::where('organization_id', $organizationId)

@@ -30,7 +30,7 @@ class InventoryController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = InventoryLevel::with(['product', 'productVariation', 'location'])
             ->where('organization_id', $organizationId);
@@ -193,7 +193,7 @@ class InventoryController extends Controller
      */
     public function movements(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = InventoryMovement::with(['product', 'productVariation', 'location', 'creator'])
             ->where('organization_id', $organizationId);
@@ -240,7 +240,7 @@ class InventoryController extends Controller
      */
     public function lowStockAlerts(): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $alerts = $this->inventoryService->getLowStockAlerts($organizationId);
 
@@ -255,7 +255,7 @@ class InventoryController extends Controller
      */
     public function valuation(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $valuation = $this->inventoryService->calculateInventoryValuation(
             $organizationId,
@@ -270,7 +270,7 @@ class InventoryController extends Controller
      */
     public function analytics(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $startDate = $request->get('start_date', now()->subDays(30));
         $endDate = $request->get('end_date', now());

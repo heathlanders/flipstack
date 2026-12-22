@@ -83,10 +83,10 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        // Get role slugs for easy checking
-        if (method_exists($user, 'roles')) {
+        // Get role slugs for easy checking (no org means no org-scoped roles)
+        if (method_exists($user, 'roles') && $user->organization_id) {
             return $user->roles()
-                ->wherePivot('organization_id', $user->organization_id ?? $user->current_team_id)
+                ->wherePivot('organization_id', $user->organization_id)
                 ->pluck('slug')
                 ->toArray();
         }

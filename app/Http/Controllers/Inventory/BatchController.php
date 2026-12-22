@@ -23,7 +23,7 @@ class BatchController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = InventoryBatch::withoutGlobalScopes()
             ->where('organization_id', $organizationId)
@@ -55,7 +55,7 @@ class BatchController extends Controller
     public function create(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $suppliers = Supplier::where('organization_id', $organizationId)
             ->select('id', 'name', 'company_name')
@@ -79,7 +79,7 @@ class BatchController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -138,7 +138,7 @@ class BatchController extends Controller
     public function productSearch(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $search = $request->get('q', '');
 

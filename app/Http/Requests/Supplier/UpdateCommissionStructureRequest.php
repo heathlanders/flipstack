@@ -25,7 +25,7 @@ class UpdateCommissionStructureRequest extends FormRequest
                 'nullable',
                 'uuid',
                 Rule::exists('commission_structures', 'id')->where(function ($query) {
-                    $query->where('organization_id', $this->user()->current_team_id);
+                    $query->where('organization_id', $this->user()->requireOrganizationId());
                 }),
             ],
             'custom_rate' => [

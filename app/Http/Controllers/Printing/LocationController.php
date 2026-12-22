@@ -24,7 +24,7 @@ class LocationController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = WarehouseLocation::where('organization_id', $organizationId);
 
@@ -109,7 +109,7 @@ class LocationController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validated = $request->validate([
             'location_code' => 'required|string|max:50|unique:warehouse_locations,location_code,NULL,id,organization_id,'.$organizationId,
@@ -151,7 +151,7 @@ class LocationController extends Controller
     public function show(WarehouseLocation $location): Response
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -198,7 +198,7 @@ class LocationController extends Controller
     public function edit(WarehouseLocation $location): Response
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -216,7 +216,7 @@ class LocationController extends Controller
     public function update(Request $request, WarehouseLocation $location)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -260,7 +260,7 @@ class LocationController extends Controller
     public function destroy(WarehouseLocation $location)
     {
         $user = request()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         // Verify organization access
         if ($location->organization_id !== $organizationId) {
@@ -300,7 +300,7 @@ class LocationController extends Controller
     public function bulkAction(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validated = $request->validate([
             'action' => 'required|in:activate,deactivate,delete',

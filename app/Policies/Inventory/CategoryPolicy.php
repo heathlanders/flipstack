@@ -15,7 +15,7 @@ class CategoryPolicy
     public function view(User $user, Category $category): bool
     {
         return $user->hasPermission('inventory.categories.view') &&
-               $user->current_organization_id === $category->organization_id;
+               (int) $user->organization_id === (int) $category->organization_id;
     }
 
     public function create(User $user): bool
@@ -26,12 +26,12 @@ class CategoryPolicy
     public function update(User $user, Category $category): bool
     {
         return $user->hasPermission('inventory.categories.update') &&
-               $user->current_organization_id === $category->organization_id;
+               (int) $user->organization_id === (int) $category->organization_id;
     }
 
     public function delete(User $user, Category $category): bool
     {
         return $user->hasPermission('inventory.categories.delete') &&
-               $user->current_organization_id === $category->organization_id;
+               (int) $user->organization_id === (int) $category->organization_id;
     }
 }

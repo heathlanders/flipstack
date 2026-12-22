@@ -14,7 +14,7 @@ class ListingTemplateController extends Controller
     public function index(Request $request): Response
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $query = ListingTemplate::forOrganization($organizationId)
             ->with('creator:id,name')
@@ -45,7 +45,7 @@ class ListingTemplateController extends Controller
     public function store(Request $request)
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',

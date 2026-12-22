@@ -25,7 +25,7 @@ class LabelingWorkOrderController extends Controller
     {
         $user = $request->user();
 
-        return $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        return $user->currentTeam?->organization_id ?? $user->organization_id;
     }
 
     public function index(Request $request): Response

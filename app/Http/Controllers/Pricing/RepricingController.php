@@ -21,7 +21,7 @@ class RepricingController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $rules = RepricingRule::withoutGlobalScopes()
             ->where('organization_id', $organizationId)
@@ -53,7 +53,7 @@ class RepricingController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
@@ -137,7 +137,7 @@ class RepricingController extends Controller
     public function logs(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = RepricingLog::whereHas('rule', fn ($q) => $q->withoutGlobalScopes()->where('organization_id', $organizationId))
             ->with(['rule:id,name,strategy', 'product:id,name,sku'])
@@ -164,7 +164,7 @@ class RepricingController extends Controller
     public function run(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $results = $this->repricingEngine->runForOrganization($organizationId);
 

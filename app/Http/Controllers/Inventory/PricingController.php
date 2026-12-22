@@ -20,7 +20,7 @@ class PricingController extends Controller
     public function index(Request $request): Response
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $query = Product::forOrganization($organizationId)
             ->with('category:id,name')

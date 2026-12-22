@@ -27,7 +27,7 @@ class InventoryMovementController extends Controller
     {
         $user = auth()->user();
 
-        return $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        return $user->requireOrganizationId();
     }
 
     /**

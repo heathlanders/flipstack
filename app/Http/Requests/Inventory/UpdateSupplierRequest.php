@@ -15,7 +15,7 @@ class UpdateSupplierRequest extends FormRequest
     public function rules(): array
     {
         $supplier = $this->route('supplier');
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         return [
             'name' => 'sometimes|string|max:255',

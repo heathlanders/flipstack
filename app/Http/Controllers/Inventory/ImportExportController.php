@@ -25,7 +25,7 @@ class ImportExportController extends Controller
     public function importIndex(): Response
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $imports = BulkOperationJob::where('organization_id', $orgId)->where('operation_type', 'import')->orderBy('created_at', 'desc')->limit(10)->get();
 
         $locations = InventoryLocation::where('organization_id', $orgId)->where('is_active', true)->select('id', 'name', 'code')->orderBy('name')->get();
@@ -61,7 +61,7 @@ class ImportExportController extends Controller
     public function validateImport(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $v = $request->validate(['file_path' => 'required|string', 'column_mapping' => 'required|array']);
         $fullPath = storage_path('app/'.$v['file_path']);
         if (! file_exists($fullPath)) {
@@ -75,7 +75,7 @@ class ImportExportController extends Controller
     public function processImport(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $v = $request->validate(['file_path' => 'required|string', 'column_mapping' => 'required|array', 'update_existing' => 'boolean', 'skip_errors' => 'boolean', 'default_values' => 'nullable|array', 'location_id' => 'nullable|uuid|exists:inventory_locations,id']);
         $job = BulkOperationJob::create(['organization_id' => $orgId, 'user_id' => $user->id, 'operation_type' => 'import', 'status' => 'pending', 'total_items' => 0, 'file_path' => $v['file_path'], 'parameters' => $v]);
         ProcessProductImport::dispatch($job->id, $v['file_path'], $v['column_mapping'], $v['update_existing'] ?? false, $v['skip_errors'] ?? true, $v['default_values'] ?? [], $orgId, $user->id, $v['location_id'] ?? null);
@@ -86,7 +86,7 @@ class ImportExportController extends Controller
     public function exportIndex(): Response
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $exports = BulkOperationJob::where('organization_id', $orgId)->where('operation_type', 'export')->orderBy('created_at', 'desc')->limit(10)->get();
 
         return Inertia::render('Inventory/Export/Index', ['recentExports' => BulkOperationResource::collection($exports), 'availableFields' => $this->getExportableFields(), 'exportFormats' => ['csv', 'xlsx'], 'filterOptions' => ['categories' => Category::where('organization_id', $orgId)->get(['id', 'name']), 'brands' => Brand::where('organization_id', $orgId)->get(['id', 'name'])]]);
@@ -95,7 +95,7 @@ class ImportExportController extends Controller
     public function generateExport(Request $request): JsonResponse
     {
         $user = auth()->user();
-        $orgId = $user->organization_id ?? $user->current_organization_id ?? 1;
+        $orgId = $user->requireOrganizationId();
         $v = $request->validate(['format' => 'required|in:csv,xlsx', 'fields' => 'required|array|min:1', 'filters' => 'nullable|array', 'product_ids' => 'nullable|array']);
 
         $query = Product::where('organization_id', $orgId);
@@ -122,7 +122,7 @@ class ImportExportController extends Controller
     public function downloadExport(BulkOperationJob $job): StreamedResponse|JsonResponse
     {
         $user = auth()->user();
-        if ($job->organization_id !== ($user->organization_id ?? $user->current_organization_id ?? 1)) {
+        if ($job->organization_id !== ($user->requireOrganizationId())) {
             return response()->json(['message' => 'Not found'], 404);
         }
         if ($job->status !== 'completed' || ! $job->result_file_path) {

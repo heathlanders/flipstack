@@ -19,7 +19,7 @@ class UserCompensationController extends Controller
     private function authorizeManager(Request $request): array
     {
         $user = $request->user();
-        $orgId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $orgId = $user->currentTeam?->organization_id ?? $user->organization_id;
         $isManager = $user->hasRole(['super_admin', 'organization_owner', 'admin', 'manager']);
 
         if (! $isManager) {

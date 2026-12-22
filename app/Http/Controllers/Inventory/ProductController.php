@@ -40,7 +40,7 @@ class ProductController extends Controller
     public function index(ProductFilterRequest $request): Response
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $showArchived = $request->input('status') === 'archived';
 
@@ -112,7 +112,7 @@ class ProductController extends Controller
     public function getFilterOptionsApi(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $filterOptions = $this->getFilterOptions($organizationId, true);
 
@@ -131,7 +131,7 @@ class ProductController extends Controller
     public function getQuickStats(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $stats = DB::table('products')
             ->where('organization_id', $organizationId)
@@ -183,7 +183,7 @@ class ProductController extends Controller
     public function searchSuggestions(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $query = $request->input('q', '');
         $scope = $request->input('scope', 'all');
@@ -243,7 +243,7 @@ class ProductController extends Controller
     public function getFilterPresets(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $presets = SavedSearch::where('user_id', $user->id)
             ->where('organization_id', $organizationId)
@@ -261,7 +261,7 @@ class ProductController extends Controller
     public function storeFilterPreset(FilterPresetRequest $request): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         // If setting as default, remove default from others
         if ($request->boolean('is_default')) {
@@ -309,7 +309,7 @@ class ProductController extends Controller
     public function setDefaultPreset(SavedSearch $preset): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         // Verify ownership
         if ($preset->user_id !== $user->id) {
@@ -603,7 +603,7 @@ class ProductController extends Controller
             abort(403, 'You do not have permission to create products.');
         }
 
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         return Inertia::render('Inventory/Products/Create', [
             'filterOptions' => $this->getFilterOptions($organizationId),
@@ -661,7 +661,7 @@ class ProductController extends Controller
 
         $canDelete = $user->hasPermission('inventory.delete');
 
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         try {
             $marketplaceSyncStatus = $this->ruleEngine->getDetailedSyncStatus($product, ['ebay', 'shopify']);
@@ -716,7 +716,7 @@ class ProductController extends Controller
 
         $quantity = (int) $request->input('quantity');
         $reason = $request->input('reason');
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         DB::transaction(function () use ($product, $quantity, $reason, $organizationId) {
             // Find or pick the first active location
@@ -761,7 +761,7 @@ class ProductController extends Controller
             abort(403, 'You do not have permission to edit products.');
         }
 
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
         $product->load(['category', 'brand', 'images', 'ebayListings', 'shopifyListings']);
 
         $marketplaceSyncStatus = $this->ruleEngine->getDetailedSyncStatus($product, ['ebay', 'shopify']);
@@ -919,7 +919,7 @@ class ProductController extends Controller
             abort(403, 'You do not have permission to export products.');
         }
 
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
         $format = $request->input('format', 'xlsx');
         $filters = $request->only(['category_id', 'brand_id', 'status', 'stock_status']);
 
@@ -932,7 +932,7 @@ class ProductController extends Controller
     public function apiIndex(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $query = Product::forOrganization($organizationId)
             ->with(['category', 'brand', 'images']);

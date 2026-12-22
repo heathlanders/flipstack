@@ -17,7 +17,7 @@ class UpdateLocationRequest extends FormRequest
     {
         $location = $this->route('location');
         $user = auth()->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         return [
             'name' => 'sometimes|string|max:255',

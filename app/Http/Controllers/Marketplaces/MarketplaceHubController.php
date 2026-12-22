@@ -19,7 +19,7 @@ class MarketplaceHubController extends Controller
         $user = $request->user();
         $this->authorizeAdmin($user);
 
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $stats = $this->statsService->getOverviewStats($organizationId);
 
@@ -33,7 +33,7 @@ class MarketplaceHubController extends Controller
         $user = $request->user();
         $this->authorizeAdmin($user);
 
-        $organizationId = $user->organization_id ?? $user->current_organization_id ?? $user->currentTeam?->id ?? 1;
+        $organizationId = $user->requireOrganizationId();
 
         $filters = $request->only(['search', 'platform']);
         $perPage = $request->input('per_page', 20);

@@ -16,7 +16,7 @@ class InventoryController extends Controller
     public function dashboard()
     {
         // Get basic inventory stats
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $analytics = [
             'total_products' => DB::table('products')->where('organization_id', $organizationId)->whereNull('deleted_at')->count(),
@@ -94,7 +94,7 @@ class InventoryController extends Controller
      */
     public function levels(Request $request)
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $levels = DB::table('inventory_levels')
             ->join('products', 'inventory_levels.product_id', '=', 'products.id')
@@ -118,7 +118,7 @@ class InventoryController extends Controller
      */
     public function movements(Request $request)
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $movements = DB::table('inventory_movements')
             ->join('products', 'inventory_movements.product_id', '=', 'products.id')
@@ -145,7 +145,7 @@ class InventoryController extends Controller
      */
     public function adjustForm()
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $products = DB::table('products')
             ->where('organization_id', $organizationId)
@@ -180,7 +180,7 @@ class InventoryController extends Controller
             'reason' => 'required|string|max:255',
         ]);
 
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         // This is a simplified version - you'd use your InventoryService here
         return redirect()->route('inventory.operations.levels')
@@ -194,7 +194,7 @@ class InventoryController extends Controller
      */
     public function apiLevels(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = DB::table('inventory_levels')
             ->join('products', 'inventory_levels.product_id', '=', 'products.id')
@@ -238,7 +238,7 @@ class InventoryController extends Controller
      */
     public function apiMovements(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = DB::table('inventory_movements')
             ->join('products', 'inventory_movements.product_id', '=', 'products.id')
@@ -294,7 +294,7 @@ class InventoryController extends Controller
      */
     public function apiAnalytics(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $analytics = [
             'total_products' => DB::table('products')->where('organization_id', $organizationId)->whereNull('deleted_at')->count(),
@@ -328,7 +328,7 @@ class InventoryController extends Controller
      */
     public function apiLowStockAlerts(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = DB::table('inventory_levels')
             ->join('products', 'inventory_levels.product_id', '=', 'products.id')
@@ -369,7 +369,7 @@ class InventoryController extends Controller
             'reason' => 'required|string|max:255',
         ]);
 
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         try {
             // Record the movement
@@ -419,7 +419,7 @@ class InventoryController extends Controller
             'notes' => 'nullable|string|max:500',
         ]);
 
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         try {
             DB::beginTransaction();
@@ -511,7 +511,7 @@ class InventoryController extends Controller
             'reference' => 'nullable|string|max:255',
         ]);
 
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         try {
             $level = DB::table('inventory_levels')
@@ -562,7 +562,7 @@ class InventoryController extends Controller
             'reference' => 'nullable|string|max:255',
         ]);
 
-        $organizationId = auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         try {
             $level = DB::table('inventory_levels')

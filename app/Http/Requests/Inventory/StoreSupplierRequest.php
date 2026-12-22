@@ -14,7 +14,7 @@ class StoreSupplierRequest extends FormRequest
 
     public function rules(): array
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         return [
             'name' => 'required|string|max:255',

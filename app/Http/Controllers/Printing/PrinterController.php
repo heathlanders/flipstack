@@ -15,7 +15,7 @@ class PrinterController extends Controller
     {
         $user = $request->user();
 
-        return $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        return $user->currentTeam?->organization_id ?? $user->organization_id;
     }
 
     /**

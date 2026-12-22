@@ -89,6 +89,18 @@ class User extends Authenticatable implements MustVerifyEmail
     ];
 
     /**
+     * The user's organization id, or a 403 when the account has none.
+     */
+    public function requireOrganizationId(): int
+    {
+        if ($this->organization_id === null) {
+            abort(403, 'Your account is not linked to an organization.');
+        }
+
+        return (int) $this->organization_id;
+    }
+
+    /**
      * Enhanced Relationships
      */
     public function organization(): BelongsTo

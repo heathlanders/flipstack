@@ -23,7 +23,7 @@ class SupplierController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = Supplier::where('organization_id', $organizationId);
 
@@ -76,7 +76,7 @@ class SupplierController extends Controller
     public function store(StoreSupplierRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $data['organization_id'] = auth()->user()->current_organization_id;
+        $data['organization_id'] = auth()->user()->requireOrganizationId();
         $data['created_by'] = auth()->id();
 
         $supplier = Supplier::create($data);

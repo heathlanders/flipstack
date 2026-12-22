@@ -137,10 +137,7 @@ class StockMovementRequest extends FormRequest
      */
     protected function getOrganizationId(): int
     {
-        return $this->user()->organization_id
-            ?? $this->user()->current_organization_id
-            ?? $this->user()->currentTeam?->id
-            ?? 1;
+        return $this->user()->requireOrganizationId();
     }
 
     /**

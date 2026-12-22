@@ -24,7 +24,7 @@ class ForecastController extends Controller
     public function dashboard(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $dashboardData = $this->forecastingService->getDashboardData($organizationId);
 
@@ -36,7 +36,7 @@ class ForecastController extends Controller
     public function suggestions(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = ReorderSuggestion::where('organization_id', $organizationId)
             ->with(['product:id,name,sku', 'supplier:id,name'])
@@ -76,7 +76,7 @@ class ForecastController extends Controller
     public function generate(Request $request)
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         GenerateDemandForecasts::dispatch($organizationId);
         GenerateReorderSuggestions::dispatch($organizationId);

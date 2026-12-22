@@ -27,7 +27,7 @@ class InventoryAnalyticsController extends Controller
     {
         $user = auth()->user();
 
-        return $user->organization_id ?? $user->current_organization_id ?? 1;
+        return $user->requireOrganizationId();
     }
 
     /**

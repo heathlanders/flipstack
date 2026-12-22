@@ -23,7 +23,6 @@ class CurrencyController extends Controller
     {
         $user = $request->user();
         $organizationId = $user->currentTeam?->organization_id
-            ?? $user->current_organization_id
             ?? $user->organization_id;
 
         $baseCurrency = 'USD';

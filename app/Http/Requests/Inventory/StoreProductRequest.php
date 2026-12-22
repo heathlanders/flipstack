@@ -20,7 +20,7 @@ class StoreProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        $organizationId = auth()->user()->organization_id ?? auth()->user()->current_organization_id ?? 1;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         return [
             // Basic Information

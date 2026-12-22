@@ -81,7 +81,7 @@ class BulkProductRequest extends FormRequest
     {
         $validator->after(function ($validator) {
             // Verify all products belong to the user's organization
-            $organizationId = auth()->user()->organization_id ?? auth()->user()->current_organization_id ?? 1;
+            $organizationId = auth()->user()->requireOrganizationId();
             $productIds = $this->input('product_ids', []);
             $action = $this->input('action');
 

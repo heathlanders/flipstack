@@ -175,7 +175,7 @@ class IntakeQueueController extends Controller
      */
     public function create(Request $request)
     {
-        $orgId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->current_organization_id ?? auth()->user()->organization_id;
+        $orgId = auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id;
 
         $locations = InventoryLocation::where('organization_id', $orgId)
             ->where('is_active', true)
@@ -501,7 +501,7 @@ class IntakeQueueController extends Controller
         // Create enhanced queue item
         $queueItem = ProductIntakeQueue::create([
             'team_id' => $request->user()->currentTeam?->id,
-            'organization_id' => $request->user()->currentTeam?->organization_id ?? $request->user()->current_organization_id ?? $request->user()->organization_id,
+            'organization_id' => $request->user()->currentTeam?->organization_id ?? $request->user()->organization_id,
             'captured_by' => $request->user()->id,
             'captured_at' => now(),
             'capture_method' => $captureMethod,
@@ -1401,7 +1401,6 @@ class IntakeQueueController extends Controller
             $queueItem = ProductIntakeQueue::create([
                 'team_id' => $request->user()->currentTeam?->id,
                 'organization_id' => $request->user()->currentTeam?->organization_id
-                    ?? $request->user()->current_organization_id
                     ?? $request->user()->organization_id,
                 'captured_by' => $request->user()->id,
                 'captured_at' => now(),
@@ -1670,7 +1669,6 @@ class IntakeQueueController extends Controller
     public function getFormOptions(Request $request): JsonResponse
     {
         $orgId = $request->user()->currentTeam?->organization_id
-            ?? $request->user()->current_organization_id
             ?? $request->user()->organization_id;
 
         $locations = InventoryLocation::where('organization_id', $orgId)
@@ -2260,7 +2258,7 @@ class IntakeQueueController extends Controller
         $lookupService = new \App\Services\ProductLookupService;
         $result = $lookupService->lookupByIdentifier(
             $request->identifier,
-            auth()->user()->currentTeam?->organization_id ?? auth()->user()->current_organization_id ?? auth()->user()->organization_id
+            auth()->user()->currentTeam?->organization_id ?? auth()->user()->organization_id
         );
 
         return response()->json($result);

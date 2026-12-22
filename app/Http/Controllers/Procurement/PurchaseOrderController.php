@@ -25,7 +25,7 @@ class PurchaseOrderController extends Controller
     public function index(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = PurchaseOrder::where('organization_id', $organizationId)
             ->with(['supplier:id,name,company_name', 'location:id,name', 'creator:id,name']);
@@ -76,7 +76,7 @@ class PurchaseOrderController extends Controller
     public function create(Request $request): Response
     {
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $suppliers = Supplier::where('organization_id', $organizationId)
             ->where('is_active', true)
@@ -117,7 +117,7 @@ class PurchaseOrderController extends Controller
         ]);
 
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $po = $this->purchaseOrderService->create($validated, $organizationId, $user->id);
 
@@ -151,7 +151,7 @@ class PurchaseOrderController extends Controller
         }
 
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $purchaseOrder->load(['items.product:id,name,sku', 'supplier', 'location']);
 
@@ -245,7 +245,7 @@ class PurchaseOrderController extends Controller
         $purchaseOrder->load(['items.product:id,name,sku,featured_image', 'location:id,name,code']);
 
         $user = $request->user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $locations = InventoryLocation::where('organization_id', $organizationId)
             ->where('is_active', true)

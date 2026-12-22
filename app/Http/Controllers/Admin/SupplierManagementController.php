@@ -49,7 +49,7 @@ class SupplierManagementController extends Controller
     {
         $user = Auth::user();
         abort_unless($user?->canViewSuppliers(), 403);
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $query = Supplier::where('organization_id', $organizationId)
             ->with(['currentTier', 'commissionStructure']);
@@ -236,7 +236,7 @@ class SupplierManagementController extends Controller
     public function store(Request $request)
     {
         $user = Auth::user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|string|max:255',
@@ -927,7 +927,7 @@ class SupplierManagementController extends Controller
     public function export(Request $request)
     {
         $user = Auth::user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         $suppliers = Supplier::where('organization_id', $organizationId)
             ->with(['currentTier', 'commissionStructure'])
@@ -1073,7 +1073,7 @@ class SupplierManagementController extends Controller
     protected function getSupplier($supplierId): Supplier
     {
         $user = Auth::user();
-        $organizationId = $user->currentTeam?->organization_id ?? $user->current_organization_id ?? $user->organization_id;
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
 
         return Supplier::where('id', $supplierId)
             ->where('organization_id', $organizationId)

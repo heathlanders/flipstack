@@ -23,7 +23,7 @@ class LocationController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $organizationId = auth()->user()->current_organization_id;
+        $organizationId = auth()->user()->requireOrganizationId();
 
         $query = InventoryLocation::where('organization_id', $organizationId);
 
@@ -48,7 +48,7 @@ class LocationController extends Controller
     public function store(StoreLocationRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $data['organization_id'] = auth()->user()->current_organization_id;
+        $data['organization_id'] = auth()->user()->requireOrganizationId();
 
         // If this is set as default, unset other defaults
         if ($data['is_default'] ?? false) {

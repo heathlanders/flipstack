@@ -20,7 +20,6 @@ class ShippingRuleController extends Controller
     protected function getOrganizationId(): int
     {
         return auth()->user()->currentTeam?->organization_id
-            ?? auth()->user()->current_organization_id
             ?? auth()->user()->organization_id;
     }
 
