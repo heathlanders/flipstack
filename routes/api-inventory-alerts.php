@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::prefix('api/v1/inventory/alerts')
+Route::prefix('v1/inventory/alerts')
     ->middleware(['auth:sanctum'])
     ->name('api.v1.inventory.alerts.')
     ->group(function () {

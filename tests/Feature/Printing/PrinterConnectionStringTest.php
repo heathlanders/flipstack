@@ -148,13 +148,13 @@ class PrinterConnectionStringTest extends TestCase
     {
         $lister = $this->makeUser('lister', ['inventory.view']);
         Sanctum::actingAs($lister, ['*']);
-        $this->postJson('/api/api/v1/printing/printers/add-discovered', [
+        $this->postJson('/api/v1/printing/printers/add-discovered', [
             'name' => 'Zebra', 'type' => 'cups', 'connection_string' => 'Zebra_ZD420', 'driver' => 'zebra_zpl',
         ])->assertForbidden();
 
         $admin = $this->makeUser('admin', ['admin.access']);
         Sanctum::actingAs($admin, ['*']);
-        $this->postJson('/api/api/v1/printing/printers/add-discovered', [
+        $this->postJson('/api/v1/printing/printers/add-discovered', [
             'name' => 'Zebra', 'type' => 'usb', 'connection_string' => '$(id)', 'driver' => 'evil',
         ])->assertStatus(422)->assertJsonValidationErrors(['connection_string', 'driver']);
 

@@ -211,7 +211,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // ================================
     // LABEL PRINTING API ROUTES (OPERATIONS)
     // ================================
-    Route::middleware(['auth:sanctum'])->prefix('api/v1/printing')->name('api.v1.printing.')->group(function () {
+    Route::middleware(['auth:sanctum'])->prefix('v1/printing')->name('api.v1.printing.')->group(function () {
 
         // Print Operations (Keep your existing controllers)
         Route::post('/print/single/{product}', [App\Http\Controllers\Printing\LabelPrintingController::class, 'printSingle'])
