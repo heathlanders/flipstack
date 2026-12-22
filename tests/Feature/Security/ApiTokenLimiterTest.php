@@ -44,6 +44,29 @@ class ApiTokenLimiterTest extends TestCase
         $this->hit('random-other', '10.0.0.2')->assertStatus(401);
     }
 
+    public function test_malformed_id_bearers_are_401_and_share_the_ip_bucket(): void
+    {
+        // A non-numeric or bigint-overflowing id before "|" used to throw in Postgres
+        // (500) before the limiter counted the request.
+        $this->hit('abc|def')->assertStatus(401);
+        $this->hit('99999999999999999999999|def')->assertStatus(401);
+        for ($i = 2; $i < 180; $i++) {
+            $this->hit("x{$i}|y")->assertStatus(401);
+        }
+        $this->hit('abc|final')->assertStatus(429);
+    }
+
+    public function test_deleted_token_in_id_secret_format_falls_back_to_ip_bucket(): void
+    {
+        $plain = $this->user->createToken('phone')->plainTextToken;
+        $this->user->tokens()->delete();
+
+        for ($i = 0; $i < 180; $i++) {
+            $this->hit($i % 2 ? $plain : 'random-'.$i)->assertStatus(401);
+        }
+        $this->hit($plain)->assertStatus(429);
+    }
+
     public function test_valid_tokens_on_one_ip_get_separate_buckets(): void
     {
         $a = $this->user->createToken('a')->plainTextToken;

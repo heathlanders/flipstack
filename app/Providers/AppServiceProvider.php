@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\AI\AiCategoryPrompt;
 use App\Models\Catalog\Product;
+use App\Models\User\PersonalAccessToken;
 use App\Notifications\Channels\FcmChannel;
 use App\Notifications\Channels\SmsChannel;
 use App\Observers\AiCategoryPromptObserver;
@@ -14,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -36,6 +37,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->configureRateLimiting();
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         SanctumTokenPolicy::register();
 
         // Register model observers

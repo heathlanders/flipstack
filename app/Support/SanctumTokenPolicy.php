@@ -74,8 +74,9 @@ class SanctumTokenPolicy
         $owner = $token->tokenable instanceof User ? $token->tokenable : null;
         $tokenId = $token->id;
 
-        // Deleting the dead token guarantees the audit event fires only once per token.
-        if ($token->delete()) {
+        // Only the request whose delete removed the row audits, so concurrent requests
+        // with the same dead token emit the event once.
+        if (PersonalAccessToken::whereKey($tokenId)->delete() === 1) {
             UserActivityLog::logSecurityAction(
                 'auth.token_expired',
                 "API token expired after {$idleDays} idle days",
