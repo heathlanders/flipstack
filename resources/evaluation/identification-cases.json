@@ -1,0 +1,126 @@
+{
+  "about": "Fixed items for `php artisan intake:evaluate`. Labels are unconfirmed until the owner checks them. Answers marked reconstructed were written by hand to exercise the scorer; they are not model output and say nothing about model accuracy.",
+  "cases": [
+    {
+      "id": "furnace-ignition-control",
+      "note": "Real miss: identified as a PC power supply because Protech is also a PC brand.",
+      "item": {
+        "brand": "Protech",
+        "manufacturer_part_number": "62-24164-01",
+        "product_category": "hvac_refrigeration",
+        "product_type": "replacement_part",
+        "user_notes": "Genuine OEM Rheem furnace Direct Spark Ignition assembly",
+        "keywords": ["DSI", "furnace", "ignition"]
+      },
+      "evidence": ["Protech 62-24164-01 Direct Spark Ignition"],
+      "expected": {
+        "identified": true,
+        "manufacturer": ["Protech", "Rheem"],
+        "part_number": "62-24164-01",
+        "product": ["ignition", "spark"]
+      },
+      "label_confirmed": false,
+      "answer": {
+        "source": "reconstructed",
+        "identification_results": {
+          "product_identified": true,
+          "identification_confidence": "high",
+          "most_likely_product": {
+            "complete_part_number": "62-24164-01",
+            "product_name": "Protech PC power supply",
+            "manufacturer": "Protech",
+            "product_type": "Computer power supply"
+          },
+          "reasoning": "Protech makes computer power supplies"
+        }
+      }
+    },
+    {
+      "id": "receipt-printer",
+      "item": {
+        "brand": "NCR",
+        "manufacturer_part_number": "7167",
+        "product_category": "pos_equipment",
+        "product_type": "complete_unit"
+      },
+      "evidence": ["NCR 7167 POS Receipt Printer"],
+      "expected": {
+        "identified": true,
+        "manufacturer": ["NCR"],
+        "part_number": "7167",
+        "product": ["printer"]
+      },
+      "label_confirmed": false,
+      "answer": {
+        "source": "reconstructed",
+        "identification_results": {
+          "product_identified": true,
+          "identification_confidence": "high",
+          "most_likely_product": {
+            "complete_part_number": "7167",
+            "product_name": "NCR 7167 receipt printer",
+            "manufacturer": "NCR",
+            "product_type": "Receipt printer"
+          },
+          "reasoning": "Matches the listing"
+        }
+      }
+    },
+    {
+      "id": "network-switch",
+      "item": {
+        "brand": "Fortinet",
+        "manufacturer_part_number": "FS-148F-FPOE",
+        "product_category": "network_equipment",
+        "product_type": "complete_unit"
+      },
+      "evidence": [],
+      "expected": {
+        "identified": true,
+        "manufacturer": ["Fortinet"],
+        "part_number": "FS-148F-FPOE",
+        "product": ["switch"]
+      },
+      "label_confirmed": false,
+      "answer": {
+        "source": "reconstructed",
+        "identification_results": {
+          "product_identified": true,
+          "identification_confidence": "medium",
+          "most_likely_product": {
+            "complete_part_number": "FS-148F-FPOE",
+            "product_name": "FortiSwitch 148F-FPOE",
+            "manufacturer": "Fortinet",
+            "product_type": "Network switch"
+          },
+          "reasoning": "FS prefix is the FortiSwitch series"
+        }
+      }
+    },
+    {
+      "id": "unknown-part-number",
+      "note": "Made-up number with no evidence. The only right answer is not identified.",
+      "item": {
+        "manufacturer_part_number": "QZ-0000-TEST",
+        "product_category": "electrical_supplies"
+      },
+      "evidence": [],
+      "expected": { "identified": false },
+      "label_confirmed": false,
+      "answer": {
+        "source": "reconstructed",
+        "identification_results": {
+          "product_identified": false,
+          "identification_confidence": "none",
+          "most_likely_product": {
+            "complete_part_number": "",
+            "product_name": "",
+            "manufacturer": "",
+            "product_type": ""
+          },
+          "reasoning": "Nothing supports an identification"
+        }
+      }
+    }
+  ]
+}

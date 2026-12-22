@@ -56,6 +56,16 @@ class ProductIdentificationService
         return $this;
     }
 
+    /**
+     * Use a key that belongs to no organization, for evaluation runs.
+     */
+    public function withApiKey(string $key): static
+    {
+        $this->apiKey = $key;
+
+        return $this;
+    }
+
     public function isAvailable(): bool
     {
         return ! empty($this->apiKey);
@@ -76,6 +86,32 @@ class ProductIdentificationService
             return null;
         }
 
+        $category = $this->expertCategory($item);
+
+        // Normalize evidence to a clean list of title strings.
+        $evidenceTitles = $this->normalizeMarketEvidence($marketEvidence);
+
+        // Cache for 24 hours. Evidence is part of the key so a different marketplace
+        // snapshot produces a fresh identification rather than a stale parametric one.
+        $cacheKey = 'expert_identification_'.md5(
+            $item->id.$item->updated_at.$category.($item->product_category ?? '').implode('|', $evidenceTitles)
+        );
+
+        return Cache::remember($cacheKey, now()->addDay(), function () use ($item, $category, $evidenceTitles) {
+            return $this->performExpertIdentification($item, $category, $evidenceTitles);
+        });
+    }
+
+    /**
+     * The exact prompt identify() sends for this item.
+     */
+    public function prompt(ProductIntakeQueue $item, array $marketEvidence = []): string
+    {
+        return $this->buildPrompt($item, $this->expertCategory($item), $this->normalizeMarketEvidence($marketEvidence));
+    }
+
+    protected function expertCategory(ProductIntakeQueue $item): string
+    {
         // CHECK FOR USER-PROVIDED CATEGORY FIRST
         if (! empty($item->product_category)) {
             // Map user category directly to expert category
@@ -103,18 +139,7 @@ class ProductIdentificationService
             ]);
         }
 
-        // Normalize evidence to a clean list of title strings.
-        $evidenceTitles = $this->normalizeMarketEvidence($marketEvidence);
-
-        // Cache for 24 hours. Evidence is part of the key so a different marketplace
-        // snapshot produces a fresh identification rather than a stale parametric one.
-        $cacheKey = 'expert_identification_'.md5(
-            $item->id.$item->updated_at.$category.($item->product_category ?? '').implode('|', $evidenceTitles)
-        );
-
-        return Cache::remember($cacheKey, now()->addDay(), function () use ($item, $category, $evidenceTitles) {
-            return $this->performExpertIdentification($item, $category, $evidenceTitles);
-        });
+        return $category;
     }
 
     /**
@@ -455,10 +480,7 @@ EVIDENCE;
         return 'advanced_general_product';
     }
 
-    /**
-     * Perform expert identification based on detected category
-     */
-    protected function performExpertIdentification(ProductIntakeQueue $item, string $category, array $evidenceTitles = []): ?array
+    protected function buildPrompt(ProductIntakeQueue $item, string $category, array $evidenceTitles): string
     {
         $prompt = $this->buildExpertCategoryPrompt($item, $category);
 
@@ -470,7 +492,15 @@ EVIDENCE;
         }
 
         // Appended here, not in the templates, so an edited database prompt cannot drop them.
-        $prompt .= PromptService::GROUNDING_RULES;
+        return $prompt.PromptService::GROUNDING_RULES;
+    }
+
+    /**
+     * Perform expert identification based on detected category
+     */
+    protected function performExpertIdentification(ProductIntakeQueue $item, string $category, array $evidenceTitles = []): ?array
+    {
+        $prompt = $this->buildPrompt($item, $category, $evidenceTitles);
 
         try {
             Log::info('Expert category analysis', [

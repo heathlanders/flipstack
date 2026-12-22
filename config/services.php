@@ -57,6 +57,11 @@ return [
     | Only required if using 'cloud' provider
     |
     */
+    // Only for `intake:evaluate --live`. Never an organization's or production key.
+    'gemini_eval' => [
+        'key' => env('GEMINI_EVAL_API_KEY'),
+    ],
+
     'anthropic' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
         'api_url' => env('ANTHROPIC_API_URL', 'https://api.anthropic.com/v1/messages'),
