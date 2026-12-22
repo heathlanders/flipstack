@@ -262,15 +262,18 @@ class Product extends Model
 
     /**
      * Decrement available_quantity by the given amount, flooring at 0.
-     * Uses a DB transaction with pessimistic lock to prevent race conditions.
+     * Uses a DB transaction with pessimistic lock (SELECT ... FOR UPDATE) so
+     * concurrent reservations serialize and the value can never go negative.
+     *
+     * @return int units actually taken (less than $qty when oversold)
      */
-    public function decrementAvailableQuantity(int $qty): void
+    public function decrementAvailableQuantity(int $qty): int
     {
-        DB::transaction(function () use ($qty) {
+        return DB::transaction(function () use ($qty): int {
             $product = static::lockForUpdate()->find($this->id);
 
             if (! $product) {
-                return;
+                return 0;
             }
 
             $current = (int) ($product->available_quantity ?? 0);
@@ -291,6 +294,8 @@ class Product extends Model
 
             // Keep local instance in sync
             $this->available_quantity = $newQty;
+
+            return $current - $newQty;
         });
     }
 

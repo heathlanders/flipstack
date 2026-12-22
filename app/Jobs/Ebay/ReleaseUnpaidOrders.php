@@ -56,13 +56,22 @@ class ReleaseUnpaidOrders implements ShouldQueue
                 $product = Product::find($item->product_id);
 
                 if ($product) {
-                    $product->incrementAvailableQuantity((int) $item->quantity);
+                    $product->incrementAvailableQuantity((int) ($item->reserved_quantity ?? $item->quantity));
 
                     PushInventoryToMarketplaces::dispatch($product->id);
                 }
             }
 
             $released++;
+
+            withAuditActor(null, fn () => audit_event(
+                'order.inventory.released',
+                "Unpaid eBay order {$order->marketplace_order_id} auto-cancelled and inventory released",
+                $order,
+                ['marketplace_order_id' => $order->marketplace_order_id, 'threshold_hours' => $this->hoursThreshold],
+                'info',
+                'inventory',
+            ), ['source' => 'cron', 'job_class' => self::class]);
 
             Log::info('ReleaseUnpaidOrders: released inventory for unpaid order', [
                 'order_id' => $order->id,
