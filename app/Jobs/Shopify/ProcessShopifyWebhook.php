@@ -174,7 +174,9 @@ class ProcessShopifyWebhook implements ShouldQueue
             'shop' => $this->shopDomain,
         ]);
 
-        $order = Order::where('marketplace_order_id', (string) $orderId)
+        $order = Order::withoutGlobalScopes()
+            ->where('organization_id', $credential->organization_id)
+            ->where('marketplace_order_id', (string) $orderId)
             ->where('marketplace', 'shopify')
             ->first();
 
@@ -202,7 +204,9 @@ class ProcessShopifyWebhook implements ShouldQueue
             'shop' => $this->shopDomain,
         ]);
 
-        $order = Order::where('marketplace_order_id', (string) $orderId)
+        $order = Order::withoutGlobalScopes()
+            ->where('organization_id', $credential->organization_id)
+            ->where('marketplace_order_id', (string) $orderId)
             ->where('marketplace', 'shopify')
             ->first();
 

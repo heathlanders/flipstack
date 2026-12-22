@@ -2,7 +2,6 @@
 
 namespace App\Services\Fulfillment;
 
-use App\Jobs\Inventory\PushInventoryToMarketplaces;
 use App\Models\Amazon\AmazonListing;
 use App\Models\Catalog\Product;
 use App\Models\Fulfillment\Order;
@@ -10,6 +9,7 @@ use App\Models\Integration\IntegrationCredential;
 use App\Services\Amazon\AmazonFeedService;
 use App\Services\Amazon\AmazonOrderService;
 use App\Services\Customer\CustomerMatchingService;
+use App\Services\Fulfillment\Concerns\ReservesOrderInventory;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Log;
 
 class AmazonOrderSyncService
 {
+    use ReservesOrderInventory;
+
     protected IntegrationCredential $credential;
 
     protected FulfillmentAuditService $auditService;
@@ -87,6 +89,11 @@ class AmazonOrderSyncService
         ];
     }
 
+    protected function reservationSource(): string
+    {
+        return 'amazon_sync';
+    }
+
     public function importOrder(array $amazonOrder): array
     {
         $marketplaceOrderId = $amazonOrder['AmazonOrderId'];
@@ -94,6 +101,8 @@ class AmazonOrderSyncService
 
         $order = DB::transaction(function () use ($amazonOrder, $marketplaceOrderId, &$isNew) {
             $existing = Order::withoutGlobalScopes()
+                ->where('organization_id', $this->credential->organization_id)
+                ->where('marketplace', 'amazon')
                 ->where('marketplace_order_id', $marketplaceOrderId)
                 ->first();
 
@@ -201,47 +210,6 @@ class AmazonOrderSyncService
                     ]);
                 }
             }
-        }
-    }
-
-    public function reserveInventoryForOrder(Order $order): void
-    {
-        $order->load('items');
-
-        $affectedProductIds = [];
-
-        foreach ($order->items as $item) {
-            if (! $item->product_id || ! $item->quantity) {
-                continue;
-            }
-
-            try {
-                $product = Product::find($item->product_id);
-
-                if (! $product) {
-                    Log::warning('Cannot reserve inventory: product not found', [
-                        'order_id' => $order->id,
-                        'product_id' => $item->product_id,
-                    ]);
-
-                    continue;
-                }
-
-                $product->decrementAvailableQuantity((int) $item->quantity);
-
-                $affectedProductIds[] = $product->id;
-            } catch (Exception $e) {
-                Log::error('Failed to reserve inventory for Amazon order item', [
-                    'order_id' => $order->id,
-                    'order_item_id' => $item->id,
-                    'product_id' => $item->product_id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        foreach (array_unique($affectedProductIds) as $productId) {
-            PushInventoryToMarketplaces::dispatch($productId);
         }
     }
 

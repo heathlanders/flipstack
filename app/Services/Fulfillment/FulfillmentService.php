@@ -325,7 +325,7 @@ class FulfillmentService
                     $product = Product::find($item->product_id);
 
                     if ($product && ! in_array($product->id, $restoredProductIds)) {
-                        $product->incrementAvailableQuantity((int) $item->quantity);
+                        $product->incrementAvailableQuantity((int) ($item->reserved_quantity ?? $item->quantity));
                         $restoredProductIds[] = $product->id;
 
                         PushInventoryToMarketplaces::dispatch($product->id);

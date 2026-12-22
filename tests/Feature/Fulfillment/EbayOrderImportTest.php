@@ -233,11 +233,7 @@ class EbayOrderImportTest extends TestCase
 
         $serviceA->importOrder($this->ebayOrder('ORD-X', [['SKU-A', 1]]));
 
-        try {
-            $serviceB->importOrder($this->ebayOrder('ORD-X', [['SKU-A', 7]]));
-        } catch (\Illuminate\Database\QueryException) {
-            // orders.marketplace_order_id is globally unique (M4.7): org B cannot create its own copy yet.
-        }
+        $serviceB->importOrder($this->ebayOrder('ORD-X', [['SKU-A', 7]]));
 
         $orderA = Order::withoutGlobalScopes()->where('organization_id', $orgA->id)->where('marketplace_order_id', 'ORD-X')->firstOrFail();
         $this->assertSame(1, $orderA->items()->count());
@@ -247,8 +243,6 @@ class EbayOrderImportTest extends TestCase
 
     public function test_two_orgs_can_each_hold_an_order_with_the_same_marketplace_id(): void
     {
-        $this->markTestSkipped('M4.7: orders.marketplace_order_id is globally unique; needs a (organization_id, marketplace_order_id) unique migration.');
-
         $orgA = Organization::factory()->create();
         $orgB = Organization::factory()->create();
         $serviceA = new OrderSyncService($this->makeCredential($orgA));

@@ -72,7 +72,9 @@ class ProcessAmazonNotification implements ShouldQueue
         try {
             $syncService = new AmazonOrderSyncService($this->credential);
 
-            $existingOrder = Order::where('marketplace_order_id', $amazonOrderId)
+            $existingOrder = Order::withoutGlobalScopes()
+                ->where('organization_id', $this->credential->organization_id)
+                ->where('marketplace_order_id', $amazonOrderId)
                 ->where('marketplace', 'amazon')
                 ->first();
 
@@ -98,7 +100,9 @@ class ProcessAmazonNotification implements ShouldQueue
             return;
         }
 
-        $order = Order::where('marketplace_order_id', $amazonOrderId)
+        $order = Order::withoutGlobalScopes()
+            ->where('organization_id', $this->credential->organization_id)
+            ->where('marketplace_order_id', $amazonOrderId)
             ->where('marketplace', 'amazon')
             ->first();
 

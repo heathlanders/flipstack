@@ -7,6 +7,7 @@ use App\Models\Catalog\Product;
 use App\Models\Fulfillment\Order;
 use App\Models\Integration\IntegrationCredential;
 use App\Models\Shopify\ShopifyListing;
+use App\Services\Fulfillment\Concerns\ReservesOrderInventory;
 use App\Services\Shopify\ShopifyFulfillmentService;
 use App\Services\Shopify\ShopifyOrderService;
 use Carbon\Carbon;
@@ -16,6 +17,8 @@ use Illuminate\Support\Facades\Log;
 
 class ShopifyOrderSyncService
 {
+    use ReservesOrderInventory;
+
     protected IntegrationCredential $credential;
 
     protected FulfillmentAuditService $auditService;
@@ -78,6 +81,11 @@ class ShopifyOrderSyncService
         ];
     }
 
+    protected function reservationSource(): string
+    {
+        return 'shopify_sync';
+    }
+
     public function importOrder(array $shopifyOrder): array
     {
         $marketplaceOrderId = (string) ($shopifyOrder['id'] ?? '');
@@ -85,6 +93,8 @@ class ShopifyOrderSyncService
 
         $order = DB::transaction(function () use ($shopifyOrder, $marketplaceOrderId, &$isNew) {
             $existing = Order::withoutGlobalScopes()
+                ->where('organization_id', $this->credential->organization_id)
+                ->where('marketplace', 'shopify')
                 ->where('marketplace_order_id', $marketplaceOrderId)
                 ->first();
 
@@ -156,47 +166,6 @@ class ShopifyOrderSyncService
                     ]);
                 }
             }
-        }
-    }
-
-    public function reserveInventoryForOrder(Order $order): void
-    {
-        $order->load('items');
-
-        $affectedProductIds = [];
-
-        foreach ($order->items as $item) {
-            if (! $item->product_id || ! $item->quantity) {
-                continue;
-            }
-
-            try {
-                $product = Product::find($item->product_id);
-
-                if (! $product) {
-                    Log::warning('Cannot reserve inventory: product not found', [
-                        'order_id' => $order->id,
-                        'product_id' => $item->product_id,
-                    ]);
-
-                    continue;
-                }
-
-                $product->decrementAvailableQuantity((int) $item->quantity);
-
-                $affectedProductIds[] = $product->id;
-            } catch (Exception $e) {
-                Log::error('Failed to reserve inventory for Shopify order item', [
-                    'order_id' => $order->id,
-                    'order_item_id' => $item->id,
-                    'product_id' => $item->product_id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
-        }
-
-        foreach (array_unique($affectedProductIds) as $productId) {
-            PushInventoryToMarketplaces::dispatch($productId);
         }
     }
 
@@ -299,14 +268,14 @@ class ShopifyOrderSyncService
                 continue;
             }
 
-            $product->incrementAvailableQuantity((int) $item->quantity);
+            $product->incrementAvailableQuantity((int) ($item->reserved_quantity ?? $item->quantity));
 
             PushInventoryToMarketplaces::dispatch($product->id);
 
             Log::info('Inventory restored on Shopify order cancellation', [
                 'order_id' => $order->id,
                 'product_id' => $product->id,
-                'quantity_restored' => $item->quantity,
+                'quantity_restored' => $item->reserved_quantity ?? $item->quantity,
             ]);
         }
     }
