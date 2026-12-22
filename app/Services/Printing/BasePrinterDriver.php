@@ -2,6 +2,8 @@
 
 namespace App\Services\Printing\Drivers;
 
+use Illuminate\Support\Facades\Process;
+
 abstract class BasePrinterDriver
 {
     protected $printer;
@@ -143,16 +145,22 @@ class DymoLabelDriver extends BasePrinterDriver
         $tempFile = tempnam(sys_get_temp_dir(), 'dymo_label_');
         file_put_contents($tempFile, $data);
 
-        // Send to printer via CUPS or Windows printing
-        if (PHP_OS_FAMILY === 'Windows') {
-            exec("print /D:\"{$this->printer->connection_string}\" \"{$tempFile}\"");
-        } else {
-            exec("lp -d \"{$this->printer->connection_string}\" \"{$tempFile}\"");
-        }
+        // Send to printer via CUPS or Windows printing. Arguments are passed as an
+        // array, so the printer name never goes through a shell.
+        Process::run($this->printCommand($tempFile));
 
         unlink($tempFile);
 
         return true;
+    }
+
+    public function printCommand(string $file): array
+    {
+        $printerName = (string) $this->printer->connection_string;
+
+        return PHP_OS_FAMILY === 'Windows'
+            ? ['print', '/D:'.$printerName, $file]
+            : ['lp', '-d', $printerName, $file];
     }
 
     public function connect(): bool

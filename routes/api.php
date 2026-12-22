@@ -221,6 +221,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         Route::post('/printers/discover', [App\Http\Controllers\Printing\PrinterManagementController::class, 'discover'])
             ->name('printers.discover');
         Route::post('/printers/add-discovered', [App\Http\Controllers\Printing\PrinterManagementController::class, 'addDiscovered'])
+            ->middleware('can:admin.access')
             ->name('printers.add-discovered');
         Route::post('/printers/{printer}/test', [App\Http\Controllers\Printing\PrinterManagementController::class, 'test'])
             ->name('printers.test');

@@ -316,10 +316,14 @@ Route::middleware([
         Route::get('/', [App\Http\Controllers\Printing\DashboardController::class, 'index'])
             ->name('dashboard');
 
-        // Printers (Full CRUD)
-        Route::resource('printers', App\Http\Controllers\Printing\PrinterController::class);
+        // Printers: anyone signed in may view; configuring printers is admin-only.
+        // Static paths (discovery, create) are registered before printers/{printer}.
         Route::get('printers/discovery', [App\Http\Controllers\Printing\PrinterController::class, 'discovery'])
             ->name('printers.discovery');
+        Route::resource('printers', App\Http\Controllers\Printing\PrinterController::class)
+            ->except(['index', 'show'])
+            ->middleware('can:admin.access');
+        Route::resource('printers', App\Http\Controllers\Printing\PrinterController::class)->only(['index', 'show']);
 
         // Templates (Full CRUD)
         Route::resource('templates', App\Http\Controllers\Printing\TemplateController::class);

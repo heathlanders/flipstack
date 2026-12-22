@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Printing\PrintJob;
+use Illuminate\Support\Facades\Log;
 
 class PrinterConnectionService
 {
@@ -96,7 +97,14 @@ class PrinterConnectionService
      */
     protected function sendToLocalPrinter(string $devicePath, string $data): bool
     {
-        // For USB printers on Linux
+        // For USB printers on Linux. Only printer device nodes: anything else
+        // would let a printer record write label data to an arbitrary file.
+        if (! preg_match('#^/dev/(usb/)?lp\d+$#', $devicePath)) {
+            Log::warning('Refusing to print to a non-printer device path', ['path' => $devicePath]);
+
+            return false;
+        }
+
         return file_put_contents($devicePath, $data) !== false;
     }
 

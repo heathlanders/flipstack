@@ -23,10 +23,10 @@ class PrinterManagementController extends Controller
     public function addDiscovered(Request $request, PrinterManagementService $printerService)
     {
         $request->validate([
-            'name' => 'required|string',
+            'name' => 'required|string|max:255',
             'type' => 'required|in:network,usb,cups',
-            'connection_string' => 'required|string',
-            'driver' => 'required|string',
+            'connection_string' => ['required', 'string', 'max:255', 'regex:'.PrinterController::CONNECTION_STRING_PATTERN],
+            'driver' => 'required|in:zebra_zpl,dymo_label,brother_ptouch,generic_escp,pdf',
         ]);
 
         $printer = $printerService->addDiscoveredPrinter(

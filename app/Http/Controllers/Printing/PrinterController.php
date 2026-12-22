@@ -11,6 +11,12 @@ use Inertia\Inertia;
 
 class PrinterController extends Controller
 {
+    /**
+     * Host[:port], device path or CUPS queue name. No spaces, quotes or shell
+     * metacharacters: the value is handed to the print command.
+     */
+    public const CONNECTION_STRING_PATTERN = '/^[A-Za-z0-9._:\/\\\\@-]+$/';
+
     private function getOrganizationId(Request $request): string
     {
         $user = $request->user();
@@ -117,7 +123,7 @@ class PrinterController extends Controller
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'printer_type' => 'required|in:network,usb,cups',
-            'connection_string' => 'required|string|max:255',
+            'connection_string' => ['required', 'string', 'max:255', 'regex:'.self::CONNECTION_STRING_PATTERN],
             'driver' => 'required|in:zebra_zpl,dymo_label,brother_ptouch,generic_escp,pdf',
             'is_active' => 'boolean',
             'is_default' => 'boolean',
@@ -193,7 +199,7 @@ class PrinterController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:255',
-            'connection_string' => 'required|string|max:255',
+            'connection_string' => ['required', 'string', 'max:255', 'regex:'.self::CONNECTION_STRING_PATTERN],
             'driver' => 'required|in:zebra_zpl,dymo_label,brother_ptouch,generic_escp,pdf',
             'is_active' => 'boolean',
             'is_default' => 'boolean',
