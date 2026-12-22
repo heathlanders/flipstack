@@ -13,13 +13,10 @@ class StorefrontController extends Controller
 {
     public function index(Request $request)
     {
-        // Get organization - use logged-in user's org or default to first organization
-        $organizationId = auth()->check()
-            ? auth()->user()->organization_id
-            : \App\Models\Organization::first()->id ?? 1;
+        $organizationId = $this->storefrontOrganizationId();
 
         // Start building the query
-        $query = Product::with(['category', 'brand', 'primaryImage'])
+        $query = Product::withoutGlobalScope('organization')->with([...$this->unscopedRelations(), 'primaryImage'])
             ->forOrganization($organizationId)
             ->active()
             ->inStock();
@@ -82,17 +79,18 @@ class StorefrontController extends Controller
         }
 
         // Pagination
-        $perPage = $request->get('per_page', 12);
-        $products = $query->paginate($perPage)->withQueryString();
+        $perPage = min(max($request->integer('per_page', 12), 1), 48);
+        $products = $query->paginate($perPage)->withQueryString()
+            ->through(fn (Product $product) => $this->publicProduct($product));
 
         // Get filters data
-        $categories = Category::forOrganization($organizationId)
+        $categories = Category::withoutGlobalScope('organization')->forOrganization($organizationId)
             ->active()
             ->rootCategories()
             ->orderBy('name')
             ->get(['id', 'name', 'slug']);
 
-        $brands = Brand::forOrganization($organizationId)
+        $brands = Brand::withoutGlobalScope('organization')->forOrganization($organizationId)
             ->active()
             ->orderBy('name')
             ->get(['id', 'name', 'slug']);
@@ -117,32 +115,96 @@ class StorefrontController extends Controller
 
     public function show(Request $request, string $slug)
     {
-        $organizationId = auth()->check()
-            ? auth()->user()->organization_id
-            : \App\Models\Organization::first()->id ?? 1;
+        $organizationId = $this->storefrontOrganizationId();
 
-        $product = Product::with(['category', 'brand', 'images'])
+        $product = Product::withoutGlobalScope('organization')->with([...$this->unscopedRelations(), 'images'])
             ->forOrganization($organizationId)
             ->active()
             ->where('slug', $slug)
             ->firstOrFail();
 
-        // Increment view count
         $product->incrementViews();
 
         // Get related products (same category)
-        $relatedProducts = Product::with(['category', 'brand', 'primaryImage'])
+        $relatedProducts = Product::withoutGlobalScope('organization')->with([...$this->unscopedRelations(), 'primaryImage'])
             ->forOrganization($organizationId)
             ->active()
             ->inStock()
             ->where('category_id', $product->category_id)
             ->where('id', '!=', $product->id)
             ->limit(4)
-            ->get();
+            ->get()
+            ->map(fn (Product $related) => $this->publicProduct($related));
 
         return Inertia::render('Storefront/Show', [
-            'product' => $product,
+            'product' => $this->publicProduct($product, withDetails: true),
             'relatedProducts' => $relatedProducts,
         ]);
+    }
+
+    /**
+     * The storefront belongs to the organization of the request's subdomain (set by
+     * EnsureOrganizationExists), never to the visitor's own organization or the first one.
+     */
+    protected function storefrontOrganizationId(): int
+    {
+        abort_unless(app()->bound('current_organization'), 404);
+
+        return (int) app('current_organization')->id;
+    }
+
+    /**
+     * Category and brand carry the signed-in user's organization scope; a visitor from
+     * another organization must still see this store's category and brand.
+     */
+    protected function unscopedRelations(): array
+    {
+        $unscoped = fn ($query) => $query->withoutGlobalScope('organization');
+
+        return ['category' => $unscoped, 'brand' => $unscoped];
+    }
+
+    /**
+     * The fields a public visitor may see; product rows also hold cost, supplier and
+     * warehouse data that must never reach the storefront.
+     */
+    protected function publicProduct(Product $product, bool $withDetails = false): array
+    {
+        $data = [
+            'id' => $product->id,
+            'name' => $product->name,
+            'slug' => $product->slug,
+            'short_description' => $product->short_description,
+            'msrp' => $product->msrp,
+            'selling_price' => $product->selling_price,
+            'formatted_price' => $product->formatted_price,
+            'discount_percentage' => $product->discount_percentage,
+            'is_on_sale' => $product->is_on_sale,
+            'is_in_stock' => $product->is_in_stock,
+            'primary_image_url' => $product->primary_image_url,
+            'category' => $product->category?->only(['id', 'name', 'slug']),
+            'brand' => $product->brand?->only(['id', 'name', 'slug']),
+        ];
+
+        if (! $withDetails) {
+            return $data;
+        }
+
+        return $data + [
+            'description' => $product->description,
+            'sku' => $product->sku,
+            'barcode' => $product->barcode,
+            'manage_stock' => $product->manage_stock,
+            'stock_quantity' => $product->stock_quantity,
+            'weight' => $product->weight,
+            'length' => $product->length,
+            'width' => $product->width,
+            'height' => $product->height,
+            'featured_image' => $product->featured_image,
+            'images' => $product->images
+                ->map(fn ($image) => $image->only(['id', 'url', 'thumbnail_url', 'alt_text']))
+                ->values()
+                ->all(),
+        ];
     }
 }

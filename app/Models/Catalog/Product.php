@@ -324,7 +324,8 @@ class Product extends Model
 
     public function incrementViews(): void
     {
-        $this->increment('view_count');
+        // A public page-view counter: no model events, no audit row, updated_at untouched
+        static::withoutGlobalScopes()->whereKey($this->getKey())->toBase()->increment('view_count');
     }
 
     public function incrementSales(int $quantity = 1): void

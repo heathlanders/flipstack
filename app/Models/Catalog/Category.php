@@ -80,7 +80,7 @@ class Category extends Model
 
     public function scopeRootCategories(Builder $query): Builder
     {
-        return $query->whereNull('parent_id')->orWhere('depth', 0);
+        return $query->where(fn ($q) => $q->whereNull('parent_id')->orWhere('depth', 0));
     }
 
     public function scopeForOrganization(Builder $query, $organizationId): Builder

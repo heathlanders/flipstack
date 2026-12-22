@@ -780,8 +780,8 @@ Route::get('/health', function () {
 });
 
 // Storefront routes
-Route::get('/shop', [App\Http\Controllers\Storefront\StorefrontController::class, 'index'])->name('shop.index');
-Route::get('/shop/{slug}', [App\Http\Controllers\Storefront\StorefrontController::class, 'show'])->name('shop.show');
+Route::get('/shop', [App\Http\Controllers\Storefront\StorefrontController::class, 'index'])->middleware([App\Http\Middleware\EnsureOrganizationExists::class, 'throttle:120,1'])->name('shop.index');
+Route::get('/shop/{slug}', [App\Http\Controllers\Storefront\StorefrontController::class, 'show'])->middleware([App\Http\Middleware\EnsureOrganizationExists::class, 'throttle:120,1'])->name('shop.show');
 
 // eBay Testing Routes (admins only; the controller returns 404 in production)
 Route::middleware(['auth', 'can:admin.access'])->prefix('ebay-testing')->group(function () {
