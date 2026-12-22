@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\BulkProductRequest;
 use App\Http\Requests\Inventory\FilterPresetRequest;
 use App\Http\Requests\Inventory\ProductFilterRequest;
+use App\Http\Requests\Inventory\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Catalog\Brand;
 use App\Models\Catalog\Category;
@@ -775,15 +776,9 @@ class ProductController extends Controller
     /**
      * Update the specified product.
      */
-    public function update(Request $request, Product $product)
+    public function update(UpdateProductRequest $request, Product $product)
     {
-        $user = Auth::user();
-
-        if (! $user->hasPermission('inventory.update')) {
-            abort(403, 'You do not have permission to update products.');
-        }
-
-        $this->productService->update($product, $request->all(), $user);
+        $this->productService->update($product, $request->validated(), Auth::user());
 
         return redirect()
             ->route('inventory.products.show', $product)
@@ -1032,16 +1027,10 @@ class ProductController extends Controller
     /**
      * API: Update product and return JSON.
      */
-    public function apiUpdate(Request $request, Product $product): JsonResponse
+    public function apiUpdate(UpdateProductRequest $request, Product $product): JsonResponse
     {
-        $user = Auth::user();
-
-        if (! $user->hasPermission('inventory.update')) {
-            return response()->json(['error' => 'Unauthorized'], 403);
-        }
-
         try {
-            $this->productService->update($product, $request->all(), $user);
+            $this->productService->update($product, $request->validated(), Auth::user());
 
             return response()->json([
                 'success' => true,
