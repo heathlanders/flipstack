@@ -14,7 +14,7 @@ FlipStack was built for a real reselling business that ran a six-figure eBay ope
 
 | | |
 |---|---|
-| Backend | Laravel 11 (PHP 8.2), PostgreSQL 16, Redis queues |
+| Backend | Laravel 11 (PHP 8.4), PostgreSQL 16, Redis queues |
 | Frontend | Vue 3 + Inertia.js + Tailwind |
 | Mobile | Flutter warehouse scanner app (same API) |
 | Models | 128 Eloquent models |

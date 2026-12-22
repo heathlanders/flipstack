@@ -1,13 +1,6 @@
 name: Build & Deploy Mobile APK
 
 on:
-  push:
-    branches:
-      - main
-      - develop
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/build-mobile.yml'
   workflow_dispatch:
     inputs:
       target:
