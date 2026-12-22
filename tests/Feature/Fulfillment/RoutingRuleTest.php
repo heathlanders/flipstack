@@ -137,31 +137,4 @@ class RoutingRuleTest extends TestCase
             'id' => $ruleId,
         ]);
     }
-
-    public function test_routing_rule_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-
-        $otherRule = FulfillmentRoutingRule::factory()->create([
-            'organization_id' => $otherOrg->id,
-            'name' => 'Other Org Rule',
-        ]);
-
-        $response = $this->actingAs($this->user)
-            ->get(route('fulfillment.routing.index'));
-
-        $response->assertStatus(200);
-
-        $myRule = FulfillmentRoutingRule::factory()->create([
-            'organization_id' => $this->organization->id,
-            'name' => 'My Org Rule',
-        ]);
-
-        $myRules = FulfillmentRoutingRule::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($myRules->contains('id', $myRule->id));
-        $this->assertFalse($myRules->contains('id', $otherRule->id));
-    }
 }

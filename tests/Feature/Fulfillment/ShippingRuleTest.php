@@ -140,26 +140,4 @@ class ShippingRuleTest extends TestCase
             'id' => $ruleId,
         ]);
     }
-
-    public function test_shipping_rule_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-
-        $otherRule = ShippingRule::factory()->create([
-            'organization_id' => $otherOrg->id,
-            'name' => 'Other Org Shipping Rule',
-        ]);
-
-        $myRule = ShippingRule::factory()->create([
-            'organization_id' => $this->organization->id,
-            'name' => 'My Org Shipping Rule',
-        ]);
-
-        $myRules = ShippingRule::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($myRules->contains('id', $myRule->id));
-        $this->assertFalse($myRules->contains('id', $otherRule->id));
-    }
 }

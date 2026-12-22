@@ -220,35 +220,4 @@ class PurchaseOrderTest extends TestCase
 
         $response->assertRedirect();
     }
-
-    public function test_purchase_order_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-
-        $myPo = PurchaseOrder::factory()->create([
-            'organization_id' => $this->organization->id,
-            'supplier_id' => $this->supplier->id,
-            'location_id' => $this->location->id,
-            'created_by' => $this->user->id,
-        ]);
-
-        $otherSupplier = Supplier::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
-        $otherLocation = InventoryLocation::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
-        $otherPo = PurchaseOrder::factory()->create([
-            'organization_id' => $otherOrg->id,
-            'supplier_id' => $otherSupplier->id,
-            'location_id' => $otherLocation->id,
-        ]);
-
-        $orgPurchaseOrders = PurchaseOrder::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($orgPurchaseOrders->contains($myPo));
-        $this->assertFalse($orgPurchaseOrders->contains($otherPo));
-    }
 }

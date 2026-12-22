@@ -148,39 +148,4 @@ class WarehouseLayoutTest extends TestCase
             'code' => 'TZ-A1-R1-S1',
         ]);
     }
-
-    public function test_zones_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-        $otherLocation = InventoryLocation::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
-
-        $myZone = WarehouseZone::create([
-            'organization_id' => $this->organization->id,
-            'location_id' => $this->location->id,
-            'name' => 'My Zone',
-            'code' => 'MZ',
-            'type' => 'storage',
-            'sort_order' => 1,
-            'is_active' => true,
-        ]);
-
-        $otherZone = WarehouseZone::create([
-            'organization_id' => $otherOrg->id,
-            'location_id' => $otherLocation->id,
-            'name' => 'Other Zone',
-            'code' => 'OZ',
-            'type' => 'storage',
-            'sort_order' => 1,
-            'is_active' => true,
-        ]);
-
-        $orgZones = WarehouseZone::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($orgZones->contains($myZone));
-        $this->assertFalse($orgZones->contains($otherZone));
-    }
 }

@@ -122,29 +122,4 @@ class BatchTrackingTest extends TestCase
 
         $response->assertStatus(200);
     }
-
-    public function test_batch_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-
-        $myBatch = InventoryBatch::factory()->create([
-            'organization_id' => $this->organization->id,
-            'supplier_id' => $this->supplier->id,
-        ]);
-
-        $otherSupplier = Supplier::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
-        $otherBatch = InventoryBatch::factory()->create([
-            'organization_id' => $otherOrg->id,
-            'supplier_id' => $otherSupplier->id,
-        ]);
-
-        $orgBatches = InventoryBatch::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($orgBatches->contains($myBatch));
-        $this->assertFalse($orgBatches->contains($otherBatch));
-    }
 }

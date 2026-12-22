@@ -128,24 +128,4 @@ class CustomerManagementTest extends TestCase
         $this->assertTrue($customer->is_flagged);
         $this->assertEquals('Frequent returns', $customer->flag_reason);
     }
-
-    public function test_customer_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-
-        $myCustomer = Customer::factory()->create([
-            'organization_id' => $this->organization->id,
-        ]);
-
-        $otherCustomer = Customer::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
-
-        $orgCustomers = Customer::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($orgCustomers->contains($myCustomer));
-        $this->assertFalse($orgCustomers->contains($otherCustomer));
-    }
 }

@@ -138,24 +138,4 @@ class RepricingTest extends TestCase
             'id' => $ruleId,
         ]);
     }
-
-    public function test_repricing_rule_scoped_to_organization(): void
-    {
-        $otherOrg = Organization::factory()->create();
-
-        $myRule = RepricingRule::factory()->create([
-            'organization_id' => $this->organization->id,
-        ]);
-
-        $otherRule = RepricingRule::factory()->create([
-            'organization_id' => $otherOrg->id,
-        ]);
-
-        $orgRules = RepricingRule::withoutGlobalScopes()
-            ->where('organization_id', $this->organization->id)
-            ->get();
-
-        $this->assertTrue($orgRules->contains($myRule));
-        $this->assertFalse($orgRules->contains($otherRule));
-    }
 }

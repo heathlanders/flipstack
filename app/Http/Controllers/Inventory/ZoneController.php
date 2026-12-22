@@ -223,6 +223,8 @@ class ZoneController extends Controller
 
     public function updateBin(Request $request, WarehouseBin $bin)
     {
+        $this->abortUnlessBinInOrganization($request, $bin);
+
         $validated = $request->validate([
             'code' => 'required|string|max:50',
             'label' => 'nullable|string|max:255',
@@ -235,8 +237,10 @@ class ZoneController extends Controller
         return redirect()->back()->with('success', 'Bin updated.');
     }
 
-    public function destroyBin(WarehouseBin $bin)
+    public function destroyBin(Request $request, WarehouseBin $bin)
     {
+        $this->abortUnlessBinInOrganization($request, $bin);
+
         if ($bin->inventoryLevels()->exists()) {
             return redirect()->back()->with('error', 'Cannot delete a bin that has inventory assigned.');
         }
@@ -244,6 +248,22 @@ class ZoneController extends Controller
         $bin->delete();
 
         return redirect()->back()->with('success', 'Bin deleted.');
+    }
+
+    /**
+     * WarehouseBin has no organization_id; it belongs to an org through its zone.
+     */
+    protected function abortUnlessBinInOrganization(Request $request, WarehouseBin $bin): void
+    {
+        $user = $request->user();
+        $organizationId = $user->currentTeam?->organization_id ?? $user->organization_id;
+
+        $owned = WarehouseZone::withoutGlobalScopes()
+            ->where('id', $bin->zone_id)
+            ->where('organization_id', $organizationId)
+            ->exists();
+
+        abort_unless($owned, 404);
     }
 
     public function show(Request $request, WarehouseZone $zone): Response
