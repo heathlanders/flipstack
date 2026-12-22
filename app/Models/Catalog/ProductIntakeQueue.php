@@ -7,6 +7,7 @@ use App\Models\Inventory\WarehouseBin;
 use App\Models\Organization\Organization;
 use App\Models\Organization\Team;
 use App\Models\User\User;
+use App\Traits\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProductIntakeQueue extends Model
 {
-    use HasFactory;
+    use BelongsToOrganization, HasFactory;
 
     protected $table = 'product_intake_queue';
 

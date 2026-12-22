@@ -111,7 +111,7 @@ class UserService
             }
 
             // Seed default org data if not present
-            $orgHasData = Category::where('organization_id', $invitation->organization_id)->exists();
+            $orgHasData = Category::withoutGlobalScope('organization')->where('organization_id', $invitation->organization_id)->exists();
             if (! $orgHasData) {
                 $defaultDataService = new OrganizationDefaultDataService;
                 $defaultDataService->seedDefaultData($invitation->organization);

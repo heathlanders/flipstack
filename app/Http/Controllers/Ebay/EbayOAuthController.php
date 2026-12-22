@@ -28,8 +28,8 @@ class EbayOAuthController extends Controller
                 throw new \Exception('OAuth state expired');
             }
 
-            // Get the credential
-            $credential = IntegrationCredential::findOrFail($state['credential_id']);
+            // Get the credential (unscoped: the org/super-admin check below decides access)
+            $credential = IntegrationCredential::withoutGlobalScope('organization')->findOrFail($state['credential_id']);
 
             // Verify the user belongs to this organization
             if ($request->user()->organization_id !== $credential->organization_id && ! $request->user()->isSuperAdmin()) {

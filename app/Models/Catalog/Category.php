@@ -3,6 +3,7 @@
 namespace App\Models\Catalog;
 
 use App\Models\Organization\Organization;
+use App\Traits\BelongsToOrganization;
 use App\Traits\LogsAudit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Category extends Model
 {
-    use HasFactory, HasUuids, LogsAudit;
+    use BelongsToOrganization, HasFactory, HasUuids, LogsAudit;
 
     protected ?string $auditCategory = 'product';
 

@@ -73,7 +73,7 @@ class OrganizationDefaultDataService
         ];
 
         foreach ($categories as $categoryData) {
-            $exists = Category::where('organization_id', $organization->id)
+            $exists = Category::withoutGlobalScope('organization')->where('organization_id', $organization->id)
                 ->where('slug', $categoryData['slug'])
                 ->exists();
 
@@ -115,7 +115,7 @@ class OrganizationDefaultDataService
         ];
 
         foreach ($brands as $brandData) {
-            $exists = Brand::where('organization_id', $organization->id)
+            $exists = Brand::withoutGlobalScope('organization')->where('organization_id', $organization->id)
                 ->where('slug', $brandData['slug'])
                 ->exists();
 

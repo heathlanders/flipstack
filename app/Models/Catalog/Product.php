@@ -7,6 +7,7 @@ use App\Models\Ebay\EbayListing;
 use App\Models\Organization\Organization;
 use App\Models\Shopify\ShopifyListing;
 use App\Models\User\User;
+use App\Traits\BelongsToOrganization;
 use App\Traits\LogsAudit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -21,7 +22,7 @@ use Illuminate\Support\Facades\Log;
 
 class Product extends Model
 {
-    use HasFactory, HasUuids, LogsAudit, SoftDeletes;
+    use BelongsToOrganization, HasFactory, HasUuids, LogsAudit, SoftDeletes;
 
     protected ?string $auditCategory = 'product';
 

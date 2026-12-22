@@ -21,8 +21,17 @@ trait BelongsToOrganization
     protected static function bootBelongsToOrganization(): void
     {
         static::addGlobalScope('organization', function (Builder $builder) {
-            if (auth()->check() && auth()->user()->current_organization_id) {
-                $builder->where('organization_id', auth()->user()->current_organization_id);
+            if (! auth()->check()) {
+                return;
+            }
+
+            // Fail closed: a signed-in user without an organization sees no tenant rows
+            $organizationId = auth()->user()->organization_id;
+
+            if ($organizationId) {
+                $builder->where($builder->getModel()->qualifyColumn('organization_id'), $organizationId);
+            } else {
+                $builder->whereRaw('1 = 0');
             }
         });
     }

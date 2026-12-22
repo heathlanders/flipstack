@@ -14,6 +14,7 @@ use App\Models\Shopify\ShopifyListing;
 use App\Models\Shopify\ShopifySyncLog;
 use App\Services\Amazon\AmazonOAuthService;
 use App\Services\EbayConfigService;
+use App\Traits\BelongsToOrganization;
 use App\Traits\LogsAudit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\Crypt;
 
 class IntegrationCredential extends Model
 {
-    use LogsAudit;
+    use BelongsToOrganization, LogsAudit;
 
     protected ?string $auditCategory = 'security';
 

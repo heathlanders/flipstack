@@ -5,6 +5,7 @@ namespace App\Models\Integration;
 use App\Models\Organization\Organization;
 use App\Models\Organization\Team;
 use App\Models\User\User;
+use App\Traits\BelongsToOrganization;
 use App\Traits\LogsAudit;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Crypt;
 
 class OAuthToken extends Model
 {
-    use LogsAudit;
+    use BelongsToOrganization, LogsAudit;
 
     protected ?string $auditCategory = 'security';
 
