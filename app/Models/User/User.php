@@ -159,9 +159,22 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function highestRoleLevel(): int
     {
-        return (int) $this->roles()
-            ->wherePivot('organization_id', $this->organization_id)
-            ->max('roles.level');
+        $ownerLevel = null;
+        $highest = 0;
+
+        foreach ($this->roles()->wherePivot('organization_id', $this->organization_id)->get() as $role) {
+            $level = (int) $role->level;
+
+            // Organization-scoped (custom) roles are tenant-editable data: never let one outrank the owner role
+            if ($role->organization_id !== null) {
+                $ownerLevel ??= (int) (Role::whereNull('organization_id')->where('slug', 'organization_owner')->value('level') ?? 1000);
+                $level = min($level, $ownerLevel - 1);
+            }
+
+            $highest = max($highest, $level);
+        }
+
+        return $highest;
     }
 
     /**
@@ -230,17 +243,17 @@ class User extends Authenticatable implements MustVerifyEmail
 
     /**
      * Whether this user may act on (edit, reset the password of, deactivate, delete) $target: same organization
-     * and the target does not outrank them. Equal level is allowed; super_admin may manage anybody in the org.
+     * and the target does not outrank them. Equal level is allowed; super_admin may manage anybody, in any organization.
      * Callers decide separately what self-service is allowed.
      */
     public function canManageUser(User $target): bool
     {
-        if ($this->organization_id === null || (int) $target->organization_id !== (int) $this->organization_id) {
-            return false;
-        }
-
         if ($this->hasRole('super_admin')) {
             return true;
+        }
+
+        if ($this->organization_id === null || (int) $target->organization_id !== (int) $this->organization_id) {
+            return false;
         }
 
         return $target->highestRoleLevel() <= $this->highestRoleLevel();
@@ -625,7 +638,14 @@ class User extends Authenticatable implements MustVerifyEmail
 
         foreach ($roles as $role) {
             if ($role->permissions) {
-                $permissions = array_merge($permissions, $role->permissions);
+                $granted = $role->permissions;
+
+                // Organization-scoped (custom) roles are tenant-editable: restricted permissions never take effect
+                if ($role->organization_id !== null) {
+                    $granted = array_values(array_diff($granted, self::RESTRICTED_PERMISSIONS));
+                }
+
+                $permissions = array_merge($permissions, $granted);
             }
         }
 

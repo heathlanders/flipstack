@@ -181,15 +181,23 @@ class UserController extends Controller
         $currentUser = $request->user();
         $organizationId = $this->organizationId($request);
 
-        if ($user->organization_id !== $organizationId) {
+        // super_admin works across organizations; everybody else stays inside their own
+        if ($user->organization_id !== $organizationId && ! $currentUser->hasRole('super_admin')) {
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 
+        $isSelf = $currentUser->id === $user->id;
+
+        // Without users.edit a user may still change their own name and email, nothing else
         if (! $currentUser->hasPermission('users.edit')) {
-            return $this->deny('You do not have permission to edit users.');
+            if (! $isSelf) {
+                return $this->deny('You do not have permission to edit users.');
+            }
+            if ($request->hasAny(['is_active', 'role_id'])) {
+                return $this->deny('You do not have permission to change your own status or role.');
+            }
         }
 
-        $isSelf = $currentUser->id === $user->id;
         if (! $isSelf && ! $currentUser->canManageUser($user)) {
             return $this->deny('You cannot manage a user who outranks you.');
         }
@@ -268,7 +276,7 @@ class UserController extends Controller
         $currentUser = $request->user();
         $organizationId = $this->organizationId($request);
 
-        if ($user->organization_id !== $organizationId) {
+        if ($user->organization_id !== $organizationId && ! $currentUser->hasRole('super_admin')) {
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 
