@@ -634,6 +634,7 @@ class IntakeQueueController extends Controller
 
         // Create product
         $product = Product::create(array_merge($validated, [
+            'organization_id' => $queueItem->organization_id,
             'team_id' => $queueItem->team_id,
             'created_by' => $request->user()->id,
             'status' => $request->has('publish') ? 'active' : 'draft',
@@ -692,7 +693,7 @@ class IntakeQueueController extends Controller
                 ->with('success', 'Product created successfully');
         }
 
-        return redirect()->route('products.show', $product)
+        return redirect()->route('inventory.products.show', $product)
             ->with('success', 'Product created and published successfully');
     }
 
@@ -821,6 +822,7 @@ class IntakeQueueController extends Controller
 
         // Create product record (Product has no `location` column — see InventoryLevel for location/bin)
         $product = Product::create([
+            'organization_id' => $queueItem->organization_id,
             'team_id' => $queueItem->team_id,
             'sku' => $this->generateSku($validated, $queueItem->organization_id),
             'upc' => $validated['upc'],
