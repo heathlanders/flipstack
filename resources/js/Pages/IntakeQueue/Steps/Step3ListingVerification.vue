@@ -1,4 +1,5 @@
 <script setup>
+import { sanitizeHtml } from '@/Composables/useSafeHtml'
 import { ref, computed, onMounted } from 'vue';
 import axios from 'axios';
 import { route } from 'ziggy-js';
@@ -365,7 +366,7 @@ const currentConditionWarning = computed(() => {
                     <!-- Description -->
                     <div class="p-4">
                         <h3 class="text-sm font-bold text-gray-900 dark:text-gray-100 mb-3">Description</h3>
-                        <div class="text-sm text-gray-700 dark:text-gray-300 prose dark:prose-invert max-w-none" v-html="form.listing_description || 'No description provided'"></div>
+                        <div class="text-sm text-gray-700 dark:text-gray-300 prose dark:prose-invert max-w-none" v-html="sanitizeHtml(form.listing_description) || 'No description provided'"></div>
                         
                         <!-- Bullet Points in Description -->
                         <div v-if="form.bullet_points.length > 0" class="mt-4">

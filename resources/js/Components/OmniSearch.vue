@@ -1,4 +1,5 @@
 <script setup>
+import { highlightMatch } from '@/Composables/useSafeHtml'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { router } from '@inertiajs/vue3'
 import debounce from 'lodash/debounce'
@@ -226,11 +227,6 @@ onUnmounted(() => {
 })
 
 // Highlight matching text
-const highlightMatch = (text, searchQuery) => {
-    if (!searchQuery || !text) return text
-    const regex = new RegExp(`(${searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')
-    return text.replace(regex, '<mark class="bg-yellow-200 dark:bg-yellow-800 px-0.5 rounded">$1</mark>')
-}
 </script>
 
 <template>

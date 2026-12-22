@@ -1,4 +1,5 @@
 <script setup>
+import { sanitizeHtml } from '@/Composables/useSafeHtml'
 import { ref, computed, watch } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
@@ -267,7 +268,7 @@ function executeCrossListing() {
                         <!-- Description Preview -->
                         <div>
                             <label class="block text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Description</label>
-                            <div class="mt-1 text-sm text-gray-700 dark:text-gray-300 max-h-40 overflow-y-auto prose prose-sm dark:prose-invert" v-html="sourceData.description || sourceData.body_html || 'No description'">
+                            <div class="mt-1 text-sm text-gray-700 dark:text-gray-300 max-h-40 overflow-y-auto prose prose-sm dark:prose-invert" v-html="sanitizeHtml(sourceData.description || sourceData.body_html) || 'No description'">
                             </div>
                         </div>
 

@@ -666,7 +666,7 @@
 
                                 <div v-if="product.description">
                                     <h4 class="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">Full Description</h4>
-                                    <div class="text-sm text-gray-900 dark:text-white prose dark:prose-invert max-w-none" v-html="product.description"></div>
+                                    <div class="text-sm text-gray-900 dark:text-white prose dark:prose-invert max-w-none" v-html="sanitizeHtml(product.description)"></div>
                                 </div>
                             </div>
                         </div>
@@ -1279,6 +1279,7 @@
 </template>
 
 <script setup>
+import { sanitizeHtml } from '@/Composables/useSafeHtml'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { router, Link, usePage } from '@inertiajs/vue3'
 import axios from 'axios'
