@@ -40,7 +40,6 @@ class ProcessEbayNotification implements ShouldQueue
         withAuditActor(null, function () {
             match (true) {
                 $this->isOrderTopic() => $this->handleOrderNotification(),
-                $this->topic === 'MARKETPLACE_ACCOUNT_DELETION' => $this->handleAccountDeletion(),
                 default => Log::info('ProcessEbayNotification: unhandled topic', ['topic' => $this->topic]),
             };
         }, [
@@ -91,20 +90,6 @@ class ProcessEbayNotification implements ShouldQueue
         ]);
 
         SyncEbayOrders::dispatch();
-    }
-
-    protected function handleAccountDeletion(): void
-    {
-        // eBay requires all apps to handle MARKETPLACE_ACCOUNT_DELETION
-        // Log and take no further action (user data deletion should be handled per GDPR/eBay policy)
-        $userId = $this->payload['notification']['data']['userId']
-            ?? $this->payload['notification']['resource']
-            ?? 'unknown';
-
-        Log::info('ProcessEbayNotification: MARKETPLACE_ACCOUNT_DELETION received', [
-            'ebay_user_id' => $userId,
-            'credential_id' => $this->credential->id,
-        ]);
     }
 
     public function tags(): array

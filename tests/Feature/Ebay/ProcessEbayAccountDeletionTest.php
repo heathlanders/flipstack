@@ -183,4 +183,64 @@ class ProcessEbayAccountDeletionTest extends TestCase
         $this->assertSame($auditBefore, UserActivityLog::count());
         $this->assertNotAudited('ebay.account_deletion.processed');
     }
+
+    public function test_username_match_ignores_case_and_scrubs_notes_replies_and_audit_mentions(): void
+    {
+        $org = Organization::factory()->create();
+        $otherOrg = Organization::factory()->create();
+        $order = $this->makeOrder($org, 'JaneB_88', 'EB-C');
+        DB::table('orders')->where('id', $order->id)->update([
+            'order_notes' => 'Leave at 1 Secret Street',
+            'internal_notes' => 'Jane Buyer called twice',
+        ]);
+
+        $message = MarketplaceMessage::create([
+            'organization_id' => $org->id,
+            'marketplace' => 'ebay',
+            'direction' => 'inbound',
+            'subject' => 'Address change',
+            'body' => 'New address please',
+            'sender_name' => 'Jane Buyer',
+            'sender_id' => 'janeb_88',
+        ]);
+        DB::table('marketplace_message_replies')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'message_id' => $message->id,
+            'body' => 'Hi Jane Buyer, we will ship to 1 Secret Street',
+            'status' => 'sent',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Audit rows of other models that name the buyer
+        foreach ([$org, $otherOrg] as $owner) {
+            DB::table('user_activity_logs')->insert([
+                'organization_id' => $owner->id,
+                'action' => 'order.shipped',
+                'description' => 'Order EB-C for Jane Buyer (JANEB_88) shipped',
+                'metadata' => json_encode(['buyer' => ['email' => 'jane@example.com'], 'tracking' => '1Z999']),
+                'severity' => 'info',
+                'category' => 'fulfillment',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        (new ProcessEbayAccountDeletion('janeb_88'))->handle();
+
+        $row = DB::table('orders')->where('id', $order->id)->first();
+        $this->assertStringStartsWith('deleted-user-', $row->buyer_username);
+        $this->assertNull($row->order_notes);
+        $this->assertNull($row->internal_notes);
+        $this->assertSame('[Deleted at buyer request]', DB::table('marketplace_message_replies')->where('message_id', $message->id)->value('body'));
+
+        $scrubbed = DB::table('user_activity_logs')->where('organization_id', $org->id)->where('action', 'order.shipped')->first();
+        $this->assertStringNotContainsStringIgnoringCase('jane buyer', $scrubbed->description);
+        $this->assertStringNotContainsStringIgnoringCase('janeb_88', $scrubbed->description);
+        $this->assertStringNotContainsString('jane@example.com', $scrubbed->metadata);
+        $this->assertStringContainsString('1Z999', $scrubbed->metadata);
+
+        $untouched = DB::table('user_activity_logs')->where('organization_id', $otherOrg->id)->where('action', 'order.shipped')->first();
+        $this->assertStringContainsString('Jane Buyer', $untouched->description);
+    }
 }

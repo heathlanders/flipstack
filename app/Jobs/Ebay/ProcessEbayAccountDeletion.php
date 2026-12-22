@@ -54,16 +54,18 @@ class ProcessEbayAccountDeletion implements ShouldQueue
     public function handle(): void
     {
         $alias = 'deleted-user-'.substr(hash('sha256', $this->username), 0, 12);
+        // eBay usernames are case-insensitive
+        $username = mb_strtolower($this->username);
 
         $orders = DB::table('orders')
-            ->where('marketplace', 'ebay')->where('buyer_username', $this->username)
-            ->get(['id', 'organization_id']);
+            ->where('marketplace', 'ebay')->whereRaw('LOWER(buyer_username) = ?', [$username])
+            ->get(['id', 'organization_id', 'buyer_name', 'buyer_email']);
         $messages = DB::table('marketplace_messages')
-            ->where('marketplace', 'ebay')->where('sender_id', $this->username)
+            ->where('marketplace', 'ebay')->whereRaw('LOWER(sender_id) = ?', [$username])
             ->get(['id', 'organization_id']);
         $customers = DB::table('customers')
-            ->where('marketplace_source', 'ebay')->where('marketplace_customer_id', $this->username)
-            ->get(['id', 'organization_id']);
+            ->where('marketplace_source', 'ebay')->whereRaw('LOWER(marketplace_customer_id) = ?', [$username])
+            ->get(['id', 'organization_id', 'name', 'email']);
 
         if ($orders->isEmpty() && $messages->isEmpty() && $customers->isEmpty()) {
             return;
@@ -74,6 +76,18 @@ class ProcessEbayAccountDeletion implements ShouldQueue
             ->get(['id', 'customer_id']);
         $customerOrg = $customers->pluck('organization_id', 'id');
 
+        // Strings that identify the buyer anywhere else (audit descriptions, metadata)
+        $needles = collect([$this->username])
+            ->merge($orders->pluck('buyer_name'))->merge($orders->pluck('buyer_email'))
+            ->merge($customers->pluck('name'))->merge($customers->pluck('email'))
+            ->filter(fn ($value) => is_string($value) && mb_strlen(trim($value)) >= 4)
+            ->map(fn ($value) => trim($value))
+            ->unique(fn ($value) => mb_strtolower($value))
+            ->values()
+            ->all();
+        $orgIds = $orders->pluck('organization_id')->merge($messages->pluck('organization_id'))
+            ->merge($customers->pluck('organization_id'))->filter()->unique()->values()->all();
+
         /** @var array<int, array<string, int>> $perOrg */
         $perOrg = [];
         $bump = function (int $orgId, string $key, int $n = 1) use (&$perOrg) {
@@ -81,7 +95,7 @@ class ProcessEbayAccountDeletion implements ShouldQueue
             $perOrg[$orgId][$key] += $n;
         };
 
-        DB::transaction(function () use ($alias, $orders, $messages, $customers, $addresses, $customerOrg, $bump) {
+        DB::transaction(function () use ($alias, $orders, $messages, $customers, $addresses, $customerOrg, $bump, $needles, $orgIds) {
             $now = now();
 
             foreach ($orders as $o) {
@@ -109,6 +123,8 @@ class ProcessEbayAccountDeletion implements ShouldQueue
                     'shipping_city' => '',
                     'shipping_state' => '',
                     'shipping_postal_code' => '',
+                    'order_notes' => null,
+                    'internal_notes' => null,
                     'updated_at' => $now,
                 ]);
             }
@@ -119,6 +135,11 @@ class ProcessEbayAccountDeletion implements ShouldQueue
                     'sender_name' => self::DELETED_NAME,
                     'sender_id' => $alias,
                     'subject' => '[deleted]',
+                    'body' => '[Deleted at buyer request]',
+                    'updated_at' => $now,
+                ]);
+                // Seller replies quote the buyer and carry their address
+                DB::table('marketplace_message_replies')->whereIn('message_id', $ids)->update([
                     'body' => '[Deleted at buyer request]',
                     'updated_at' => $now,
                 ]);
@@ -158,6 +179,8 @@ class ProcessEbayAccountDeletion implements ShouldQueue
                     $this->scrubAuditRows($class, $chunk->map(fn ($id) => (string) $id)->all(), $bump);
                 }
             }
+
+            $this->scrubAuditMentions($orgIds, $needles, $bump);
         });
 
         foreach ($perOrg as $orgId => $counts) {
@@ -238,6 +261,48 @@ class ProcessEbayAccountDeletion implements ShouldQueue
             DB::table('user_activity_logs')->where('id', $row->id)->update([
                 'metadata' => json_encode($meta),
                 'description' => $base.' #'.$row->model_id.' (redacted)',
+            ]);
+
+            if ($row->organization_id) {
+                $bump((int) $row->organization_id, 'audit_rows_scrubbed');
+            }
+        }
+    }
+
+    /**
+     * Audit rows of other models (e.g. order.shipped, shipment or message events) can
+     * name the buyer in their description or metadata; replace every mention.
+     */
+    protected function scrubAuditMentions(array $orgIds, array $needles, callable $bump): void
+    {
+        if ($orgIds === [] || $needles === []) {
+            return;
+        }
+
+        $rows = DB::table('user_activity_logs')
+            ->whereIn('organization_id', $orgIds)
+            ->where(function ($query) use ($needles) {
+                foreach ($needles as $needle) {
+                    $like = '%'.addcslashes($needle, '%_\\').'%';
+                    $query->orWhereRaw('description ILIKE ?', [$like])
+                        ->orWhereRaw('metadata::text ILIKE ?', [$like]);
+                }
+            })
+            ->get(['id', 'organization_id', 'description', 'metadata']);
+
+        $redact = fn ($value) => is_string($value) ? str_ireplace($needles, self::REDACTED, $value) : $value;
+
+        foreach ($rows as $row) {
+            $meta = json_decode($row->metadata ?? 'null', true);
+            if (is_array($meta)) {
+                array_walk_recursive($meta, function (&$value) use ($redact) {
+                    $value = $redact($value);
+                });
+            }
+
+            DB::table('user_activity_logs')->where('id', $row->id)->update([
+                'description' => $redact($row->description),
+                'metadata' => is_array($meta) ? json_encode($meta) : $row->metadata,
             ]);
 
             if ($row->organization_id) {
