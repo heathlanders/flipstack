@@ -114,7 +114,7 @@ class SystemRoleGatePermissionsTest extends TestCase
 
         $buyer = $this->userWithSystemRole('buyer');
         $this->actingAs($buyer, 'sanctum')
-            ->postJson('/api/mobile/intake/quick-capture', [])
+            ->postJson('/api/mobile/intake/scan-barcode', [])
             ->assertStatus(422);
 
         $manager = $this->userWithSystemRole('manager');
@@ -124,7 +124,7 @@ class SystemRoleGatePermissionsTest extends TestCase
 
         $employee = $this->userWithSystemRole('employee');
         $this->actingAs($employee, 'sanctum')
-            ->postJson('/api/mobile/intake/quick-capture', [])
+            ->postJson('/api/mobile/intake/scan-barcode', [])
             ->assertForbidden();
     }
 }

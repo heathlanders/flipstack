@@ -108,7 +108,7 @@ class RemainingOrgChecksTest extends TestCase
         $product = $this->product($this->orgA, $this->userA);
         Sanctum::actingAs($this->userB, ['*']);
 
-        $this->postJson("/api/v1/printing/print/single/{$product->id}", ['quantity' => 1])->assertNotFound();
+        $this->postJson(route('api.v1.printing.print.single', $product->id), ['quantity' => 1])->assertNotFound();
         $this->assertSame(0, PrintJob::withoutGlobalScopes()->count());
     }
 
@@ -119,9 +119,9 @@ class RemainingOrgChecksTest extends TestCase
         $foreignPrinter = $this->printer($this->orgA);
         Sanctum::actingAs($this->userB, ['*']);
 
-        $this->postJson("/api/v1/printing/print/single/{$own->id}", ['template_id' => $foreignTemplate->id, 'printer_id' => $this->printer($this->orgB)->id])
+        $this->postJson(route('api.v1.printing.print.single', $own->id), ['template_id' => $foreignTemplate->id, 'printer_id' => $this->printer($this->orgB)->id])
             ->assertStatus(422)->assertJsonValidationErrors('template_id');
-        $this->postJson("/api/v1/printing/print/single/{$own->id}", ['template_id' => $this->template($this->orgB)->id, 'printer_id' => $foreignPrinter->id])
+        $this->postJson(route('api.v1.printing.print.single', $own->id), ['template_id' => $this->template($this->orgB)->id, 'printer_id' => $foreignPrinter->id])
             ->assertStatus(422)->assertJsonValidationErrors('printer_id');
         $this->assertSame(0, PrintJob::withoutGlobalScopes()->count());
     }
@@ -131,7 +131,7 @@ class RemainingOrgChecksTest extends TestCase
         $foreign = $this->product($this->orgA, $this->userA);
         Sanctum::actingAs($this->userB, ['*']);
 
-        $this->postJson('/api/v1/printing/print/batch', ['product_ids' => [$foreign->id]])
+        $this->postJson(route('api.v1.printing.print.batch'), ['product_ids' => [$foreign->id]])
             ->assertStatus(422)->assertJsonValidationErrors('product_ids.0');
         $this->assertSame(0, PrintJob::withoutGlobalScopes()->count());
     }

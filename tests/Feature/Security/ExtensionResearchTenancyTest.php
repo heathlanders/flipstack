@@ -17,7 +17,7 @@ class ExtensionResearchTenancyTest extends TestCase
 
     public static function senders(): array
     {
-        return ['own organization' => [true, 200], 'other organization' => [false, 403]];
+        return ['own organization' => [true, 200], 'other organization' => [false, 404]];
     }
 
     #[DataProvider('senders')]
