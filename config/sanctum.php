@@ -50,6 +50,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Idle Expiration (days)
+    |--------------------------------------------------------------------------
+    |
+    | A token unused (last_used_at, or created_at if never used) for this many
+    | days is rejected with 401 and deleted. Not an absolute expiry. Set to 0 or
+    | null to disable. Enforced in App\Support\SanctumTokenPolicy.
+    |
+    */
+
+    'idle_expiration_days' => env('SANCTUM_IDLE_DAYS', 30),
+
+    /*
+    |--------------------------------------------------------------------------
     | Token Prefix
     |--------------------------------------------------------------------------
     |

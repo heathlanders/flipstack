@@ -8,11 +8,13 @@ use App\Notifications\Channels\FcmChannel;
 use App\Notifications\Channels\SmsChannel;
 use App\Observers\AiCategoryPromptObserver;
 use App\Observers\Inventory\ProductObserver;
+use App\Support\SanctumTokenPolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\ChannelManager;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->configureRateLimiting();
+        SanctumTokenPolicy::register();
 
         // Register model observers
         AiCategoryPrompt::observe(AiCategoryPromptObserver::class);
@@ -49,15 +52,22 @@ class AppServiceProvider extends ServiceProvider
 
     protected function configureRateLimiting(): void
     {
-        // Default API rate limit: 180 requests/minute per device/user.
+        // Default API rate limit: 180 requests/minute per device.
         // NOTE: this limiter is prepended to the api group (bootstrap/app.php), so it
-        // runs BEFORE auth:sanctum -- $request->user() is null here. Key by the bearer
-        // token so each device gets its own bucket instead of all devices behind one
-        // IP (cellular CGNAT, office wifi) sharing a single bucket. Fall back to IP for
-        // cookie/session requests that carry no bearer token.
+        // runs BEFORE auth:sanctum -- $request->user() is null here. Valid, usable
+        // tokens get their own bucket (keyed by token id) so many phones behind one
+        // IP (cellular CGNAT, warehouse wifi) do not share a bucket. Anything else
+        // (no bearer, unknown/garbage/idle-expired token) falls back to the IP bucket,
+        // so rotating random bearer strings cannot dodge the limit.
         RateLimiter::for('api', function (Request $request) {
-            $token = $request->bearerToken();
-            $key = $token ? 'token:'.sha1($token) : 'ip:'.$request->ip();
+            $key = 'ip:'.$request->ip();
+
+            if ($bearer = $request->bearerToken()) {
+                $token = PersonalAccessToken::findToken($bearer);
+                if (SanctumTokenPolicy::isUsable($token)) {
+                    $key = 'token:'.$token->id;
+                }
+            }
 
             return Limit::perMinute(180)->by($key);
         });

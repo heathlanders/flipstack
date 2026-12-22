@@ -40,7 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Apply rate limiting to the API middleware group
         $middleware->api(prepend: [
-            \Illuminate\Routing\Middleware\ThrottleRequests::class.':api',
+            \App\Http\Middleware\ApiRateLimit::class,
         ]);
 
         $middleware->api(append: [
