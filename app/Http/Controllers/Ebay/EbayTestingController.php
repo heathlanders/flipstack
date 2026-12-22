@@ -10,6 +10,16 @@ use Inertia\Inertia;
 
 class EbayTestingController extends Controller
 {
+    public function __construct()
+    {
+        // Developer tool: it can publish real eBay listings, so keep it off production
+        $this->middleware(function ($request, $next) {
+            abort_if(app()->environment('production'), 404);
+
+            return $next($request);
+        });
+    }
+
     public function dashboard()
     {
         $queueStats = [
@@ -61,6 +71,15 @@ class EbayTestingController extends Controller
         try {
             CreateEbayListingJob::dispatch($queueItem, true);
 
+            audit_event(
+                action: 'listing.ebay.test_queued',
+                description: "Queued eBay test listing for intake item #{$queueItem->id}",
+                subject: $queueItem,
+                metadata: ['queue_item_id' => $queueItem->id, 'source' => 'web'],
+                severity: 'info',
+                category: 'marketplace',
+            );
+
             return back()->with('success', 'eBay listing job queued for processing');
         } catch (\Exception $e) {
             return back()->with('error', 'Failed to queue listing job: '.$e->getMessage());
@@ -69,7 +88,7 @@ class EbayTestingController extends Controller
 
     public function bulkTest(Request $request)
     {
-        $limit = $request->input('limit', 5);
+        $limit = $request->validate(['limit' => 'sometimes|integer|min:1|max:50'])['limit'] ?? 5;
 
         $items = ProductIntakeQueue::whereIn('processing_status', ['ready', 'validated'])
             ->whereNotNull('organization_id')
@@ -81,10 +100,12 @@ class EbayTestingController extends Controller
         }
 
         $successCount = 0;
+        $queuedIds = [];
         foreach ($items as $item) {
             try {
                 CreateEbayListingJob::dispatch($item, true);
                 $successCount++;
+                $queuedIds[] = $item->id;
             } catch (\Exception $e) {
                 \Log::error('Failed to queue eBay listing job', [
                     'item_id' => $item->id,
@@ -94,6 +115,14 @@ class EbayTestingController extends Controller
         }
 
         if ($successCount > 0) {
+            audit_event(
+                action: 'listing.ebay.test_bulk_queued',
+                description: "Queued {$successCount} eBay test listings",
+                metadata: ['count' => $successCount, 'queue_item_ids' => $queuedIds, 'source' => 'web'],
+                severity: 'info',
+                category: 'marketplace',
+            );
+
             return back()->with('success', "Queued {$successCount} items for eBay listing");
         } else {
             return back()->with('error', 'Failed to queue any items for listing');
@@ -140,12 +169,14 @@ class EbayTestingController extends Controller
             'last_processed_at' => now(),
         ]);
 
-        \Log::info('Queue item status updated manually', [
-            'item_id' => $id,
-            'old_status' => $oldStatus,
-            'new_status' => $request->status,
-            'updated_by' => auth()->user()->id,
-        ]);
+        audit_event(
+            action: 'product.intake.status_overridden',
+            description: "Intake item #{$queueItem->id} status changed from {$oldStatus} to {$request->status}",
+            subject: $queueItem,
+            metadata: ['queue_item_id' => $queueItem->id, 'from' => $oldStatus, 'to' => $request->status, 'source' => 'web'],
+            severity: 'warning',
+            category: 'product',
+        );
 
         return back()->with('success', "Item status updated from '{$oldStatus}' to '{$request->status}'");
     }
@@ -164,6 +195,15 @@ class EbayTestingController extends Controller
             'validation_errors' => null,
             'last_processed_at' => now(),
         ]);
+
+        audit_event(
+            action: 'product.intake.retry_reset',
+            description: "Intake item #{$queueItem->id} reset to ready for retry",
+            subject: $queueItem,
+            metadata: ['queue_item_id' => $queueItem->id, 'source' => 'web'],
+            severity: 'info',
+            category: 'product',
+        );
 
         return back()->with('success', 'Item status reset to ready for retry');
     }
