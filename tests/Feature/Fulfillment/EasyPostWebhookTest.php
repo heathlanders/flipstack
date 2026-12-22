@@ -294,4 +294,29 @@ class EasyPostWebhookTest extends TestCase
         $this->assertSame($config, $credential->fresh()->config);
         $this->assertSame(1, \App\Models\User\UserActivityLog::where('action', 'credential.webhook_token.generated')->count());
     }
+
+    public function test_replayed_event_id_is_queued_once(): void
+    {
+        [$org, $team] = $this->makeOrg('EPM');
+        $this->makeCredential($org, $team, ['webhook_token' => $this->token, 'webhook_secret' => $this->secret]);
+        $body = json_encode(['id' => 'evt_replay_1', 'description' => 'tracker.updated', 'result' => ['tracking_code' => 'X', 'status' => 'in_transit']]);
+        $headers = ['HTTP_X_HMAC_SIGNATURE' => $this->sign($body, $this->secret)];
+
+        $this->postWebhook("/webhooks/easypost/{$this->token}", $body, $headers)->assertOk();
+        $this->postWebhook("/webhooks/easypost/{$this->token}", $body, $headers)->assertOk()->assertJson(['status' => 'duplicate']);
+
+        Queue::assertPushed(ProcessTrackingWebhook::class, 1);
+    }
+
+    public function test_carrier_update_cannot_reopen_a_delivered_shipment(): void
+    {
+        [$org, $team] = $this->makeOrg('EPN');
+        $shipment = $this->makeShipment($org, $team, 'shp_done');
+        $shipment->update(['status' => Shipment::STATUS_DELIVERED]);
+
+        (new ProcessTrackingWebhook(json_decode($this->body('shp_done'), true), $org->id))
+            ->handle(app(TrackingService::class));
+
+        $this->assertSame(Shipment::STATUS_DELIVERED, $shipment->fresh()->status);
+    }
 }

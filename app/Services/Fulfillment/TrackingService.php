@@ -12,6 +12,12 @@ use Illuminate\Support\Facades\Log;
 
 class TrackingService
 {
+    public const FINAL_STATUSES = [
+        Shipment::STATUS_DELIVERED,
+        Shipment::STATUS_RETURNED_TO_SENDER,
+        Shipment::STATUS_CANCELLED,
+    ];
+
     protected FulfillmentAuditService $auditService;
 
     public function __construct(FulfillmentAuditService $auditService)
@@ -55,6 +61,18 @@ class TrackingService
         $previousStatus = $shipment->status;
 
         if ($previousStatus === $mappedStatus) {
+            return;
+        }
+
+        // A delivered, returned or cancelled shipment is final; a late or replayed
+        // carrier event must not reopen it (or its order)
+        if (in_array($previousStatus, self::FINAL_STATUSES, true)) {
+            Log::info('Ignoring carrier update for a finished shipment', [
+                'shipment_id' => $shipment->id,
+                'status' => $previousStatus,
+                'ignored' => $mappedStatus,
+            ]);
+
             return;
         }
 

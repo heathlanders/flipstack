@@ -7,6 +7,7 @@ use App\Jobs\Fulfillment\ProcessTrackingWebhook;
 use App\Models\Integration\IntegrationCredential;
 use App\Services\Fulfillment\EasyPostService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class TrackingWebhookController extends Controller
@@ -55,6 +56,12 @@ class TrackingWebhookController extends Controller
         // Only process tracker events
         if (! str_contains($eventType, 'tracker')) {
             return response()->json(['status' => 'ignored']);
+        }
+
+        // EasyPost retries and replays deliver the same event id; process each once
+        $eventId = $payload['id'] ?? null;
+        if ($eventId && ! Cache::add("easypost:event:{$credential->id}:{$eventId}", true, now()->addHours(72))) {
+            return response()->json(['status' => 'duplicate']);
         }
 
         Log::info('EasyPost webhook received', [
