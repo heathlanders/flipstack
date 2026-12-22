@@ -66,7 +66,7 @@ class PartOutPricingService
             $browseService = app(EbayBrowseService::class);
 
             /** @var EbaySoldListingsService $soldService */
-            $soldService = app(EbaySoldListingsService::class);
+            $soldService = app(EbaySoldListingsService::class)->forOrganization((int) $organizationId);
 
             // Fetch active listings
             $activePrices = [];

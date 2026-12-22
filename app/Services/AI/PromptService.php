@@ -211,7 +211,7 @@ class PromptService
     /**
      * Test a prompt with the Gemini API
      */
-    public function testPromptWithApi(string $promptContent, array $sampleData): array
+    public function testPromptWithApi(string $promptContent, array $sampleData, int $organizationId): array
     {
         // Rate limiting
         if (RateLimiter::tooManyAttempts(self::TEST_RATE_LIMIT_KEY, self::TEST_RATE_LIMIT_MAX)) {
@@ -227,7 +227,8 @@ class PromptService
         RateLimiter::hit(self::TEST_RATE_LIMIT_KEY, self::TEST_RATE_LIMIT_DECAY);
 
         // Get API credentials
-        $credential = IntegrationCredential::where('platform', 'gemini')
+        $credential = IntegrationCredential::where('organization_id', $organizationId)
+            ->where('platform', 'gemini')
             ->where('environment', 'production')
             ->where('is_active', true)
             ->first();

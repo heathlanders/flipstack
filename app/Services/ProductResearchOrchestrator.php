@@ -43,6 +43,10 @@ class ProductResearchOrchestrator
      */
     public function researchWithTwoStageProcess(ProductIntakeQueue $item, array $options = []): array
     {
+        $this->ebaySold->forOrganization($item->organization_id);
+        $this->identification->forOrganization($item->organization_id);
+        $this->research->forOrganization($item->organization_id);
+
         Log::info('Starting Two-Stage Enhanced Product Research', [
             'queue_item_id' => $item->id,
             'brand' => $item->brand,

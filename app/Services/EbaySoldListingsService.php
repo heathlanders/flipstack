@@ -18,13 +18,18 @@ class EbaySoldListingsService
     public function __construct(EbayRateLimiter $rateLimiter)
     {
         $this->rateLimiter = $rateLimiter;
-        $this->loadCredentials();
     }
 
-    protected function loadCredentials(): void
+    /**
+     * Load only the given organization's eBay credential; never another org's.
+     */
+    public function forOrganization(int $organizationId): static
     {
+        $this->appId = null;
+
         try {
-            $credential = IntegrationCredential::where('platform', 'ebay')
+            $credential = IntegrationCredential::where('organization_id', $organizationId)
+                ->where('platform', 'ebay')
                 ->where('environment', 'production')
                 ->where('is_active', true)
                 ->first();
@@ -35,6 +40,8 @@ class EbaySoldListingsService
         } catch (\Throwable $e) {
             Log::warning('Failed to load eBay Finding credentials', ['error' => $e->getMessage()]);
         }
+
+        return $this;
     }
 
     public function isAvailable(): bool

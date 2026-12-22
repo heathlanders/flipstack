@@ -399,7 +399,8 @@ class AiPromptController extends Controller
 
         $result = $this->promptService->testPromptWithApi(
             $prompt->prompt_content,
-            $sampleData
+            $sampleData,
+            (int) $request->user()->organization_id
         );
 
         return response()->json($result);

@@ -29,13 +29,18 @@ class ProductIdentificationService
     public function __construct(?PromptService $promptService = null)
     {
         $this->promptService = $promptService;
-        $this->loadCredentials();
     }
 
-    protected function loadCredentials(): void
+    /**
+     * Load only the given organization's Gemini credential; never another org's.
+     */
+    public function forOrganization(int $organizationId): static
     {
+        $this->apiKey = null;
+
         try {
-            $credential = IntegrationCredential::where('platform', 'gemini')
+            $credential = IntegrationCredential::where('organization_id', $organizationId)
+                ->where('platform', 'gemini')
                 ->where('environment', 'production')
                 ->where('is_active', true)
                 ->first();
@@ -46,6 +51,8 @@ class ProductIdentificationService
         } catch (\Throwable $e) {
             Log::warning('Failed to load Gemini credentials', ['error' => $e->getMessage()]);
         }
+
+        return $this;
     }
 
     public function isAvailable(): bool
@@ -556,7 +563,7 @@ EVIDENCE;
 
         // Try database prompt first if PromptService is available
         if ($this->promptService) {
-            $orgId = $item->team?->organization_id;
+            $orgId = $item->organization_id;
             $dbPrompt = $this->promptService->getPromptForCategory('stage1_identification', $category, $orgId);
 
             if ($dbPrompt) {

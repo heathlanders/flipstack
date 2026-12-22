@@ -344,7 +344,7 @@ listings. Removed 2026-06.
 ### EbaySoldListingsService
 
 **API:** eBay Finding API v1 (`findCompletedItems` operation)
-**Auth:** AppID (no OAuth required) -- `IntegrationCredential` where `platform=ebay`, `environment=production`
+**Auth:** AppID (no OAuth required) -- the item organization's `IntegrationCredential` where `platform=ebay`, `environment=production`
 **Credentials source:** `decrypted_client_id` from `IntegrationCredential`
 
 | Aspect | Detail |
@@ -375,7 +375,7 @@ listings. Removed 2026-06.
 ### GeminiProductResearch
 
 **API:** Google Generative Language API (`gemini-2.5-flash:generateContent`)
-**Auth:** API key from `IntegrationCredential` where `platform=gemini`, `environment=production`
+**Auth:** API key from the item organization's `IntegrationCredential` where `platform=gemini`, `environment=production`
 
 | Aspect | Detail |
 |--------|--------|

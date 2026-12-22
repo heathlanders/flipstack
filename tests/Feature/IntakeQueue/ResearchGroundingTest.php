@@ -103,7 +103,7 @@ class ResearchGroundingTest extends TestCase
     {
         $this->fakeGemini('high', true);
         $item = $this->makeItem();
-        $service = app(ProductIdentificationService::class);
+        $service = app(ProductIdentificationService::class)->forOrganization($this->testOrganization->id);
 
         $service->identify($item);
         $this->travel(23)->hours();
