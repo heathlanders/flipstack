@@ -13,6 +13,9 @@ use Illuminate\Support\Str;
 
 class FulfillmentPrintService
 {
+    /** Raw/JetDirect, LPD and IPP. Anything else could reach internal services. */
+    public const PRINTER_PORTS = [9100, 515, 631];
+
     protected FulfillmentAuditService $auditService;
 
     public function __construct(FulfillmentAuditService $auditService)
@@ -215,6 +218,16 @@ class FulfillmentPrintService
     {
         try {
             [$host, $port] = explode(':', $connectionString.':9100');
+
+            if (! in_array((int) $port, self::PRINTER_PORTS, true)) {
+                \Illuminate\Support\Facades\Log::warning('Refusing to send print data to a non-printer port', [
+                    'host' => $host,
+                    'port' => $port,
+                ]);
+
+                return false;
+            }
+
             $socket = @fsockopen($host, (int) $port, $errno, $errstr, 5);
 
             if (! $socket) {
