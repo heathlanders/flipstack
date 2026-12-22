@@ -243,19 +243,19 @@ class BusinessHealthScoreService
 
     protected function calculateMarketplaceHealth(): array
     {
-        $ebay = DB::table('ebay_sync_logs')
-            ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+        $ebay = $this->syncLogs('ebay_sync_logs')
+            ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
             ->select([
                 DB::raw('COUNT(*) as total'),
-                DB::raw("COUNT(*) FILTER (WHERE status = 'success') as successes"),
+                DB::raw("COUNT(*) FILTER (WHERE l.status = 'success') as successes"),
             ])
             ->first();
 
-        $shopify = DB::table('shopify_sync_logs')
-            ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+        $shopify = $this->syncLogs('shopify_sync_logs')
+            ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
             ->select([
                 DB::raw('COUNT(*) as total'),
-                DB::raw("COUNT(*) FILTER (WHERE status = 'success') as successes"),
+                DB::raw("COUNT(*) FILTER (WHERE l.status = 'success') as successes"),
             ])
             ->first();
 

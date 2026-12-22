@@ -2,7 +2,9 @@
 
 namespace App\Services\Analytics\Concerns;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 trait AnalyticsQueryTrait
 {
@@ -21,6 +23,18 @@ trait AnalyticsQueryTrait
         $this->organizationId = $organizationId;
 
         return $this;
+    }
+
+    /**
+     * A marketplace sync-log table (ebay/shopify/amazon_sync_logs) aliased `l`,
+     * limited to this org. Those tables have no organization_id; rows belong to
+     * an org through their integration credential.
+     */
+    protected function syncLogs(string $table): Builder
+    {
+        return DB::table("{$table} as l")
+            ->join('integration_credentials as ic', 'ic.id', '=', 'l.integration_credential_id')
+            ->where('ic.organization_id', $this->organizationId);
     }
 
     public function dateRange(string $startDate, string $endDate): self

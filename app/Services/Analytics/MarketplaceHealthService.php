@@ -68,14 +68,14 @@ class MarketplaceHealthService
                     continue;
                 }
 
-                $row = DB::table($table)
-                    ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+                $row = $this->syncLogs($table)
+                    ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
                     ->select([
                         DB::raw('COUNT(*) as total'),
-                        DB::raw("COUNT(*) FILTER (WHERE status = 'success') as successes"),
-                        DB::raw("COUNT(*) FILTER (WHERE status = 'error') as errors"),
-                        DB::raw('COALESCE(AVG(response_time_ms), 0) as avg_response_ms'),
-                        DB::raw('COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY response_time_ms) FILTER (WHERE response_time_ms IS NOT NULL), 0) as p95_response_ms'),
+                        DB::raw("COUNT(*) FILTER (WHERE l.status = 'success') as successes"),
+                        DB::raw("COUNT(*) FILTER (WHERE l.status = 'error') as errors"),
+                        DB::raw('COALESCE(AVG(l.response_time_ms), 0) as avg_response_ms'),
+                        DB::raw('COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY l.response_time_ms) FILTER (WHERE l.response_time_ms IS NOT NULL), 0) as p95_response_ms'),
                     ])
                     ->first();
 
@@ -155,23 +155,23 @@ class MarketplaceHealthService
     public function getResponseTimeTrend(): array
     {
         return $this->cached('marketplace_response_trend', 900, function () {
-            $ebay = DB::table('ebay_sync_logs')
-                ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
-                ->whereNotNull('response_time_ms')
+            $ebay = $this->syncLogs('ebay_sync_logs')
+                ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+                ->whereNotNull('l.response_time_ms')
                 ->select([
-                    DB::raw('DATE(created_at) as date'),
-                    DB::raw('AVG(response_time_ms) as avg_ms'),
+                    DB::raw('DATE(l.created_at) as date'),
+                    DB::raw('AVG(l.response_time_ms) as avg_ms'),
                     DB::raw("'ebay' as marketplace"),
                 ])
                 ->groupBy('date')
                 ->orderBy('date');
 
-            $shopify = DB::table('shopify_sync_logs')
-                ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
-                ->whereNotNull('response_time_ms')
+            $shopify = $this->syncLogs('shopify_sync_logs')
+                ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+                ->whereNotNull('l.response_time_ms')
                 ->select([
-                    DB::raw('DATE(created_at) as date'),
-                    DB::raw('AVG(response_time_ms) as avg_ms'),
+                    DB::raw('DATE(l.created_at) as date'),
+                    DB::raw('AVG(l.response_time_ms) as avg_ms'),
                     DB::raw("'shopify' as marketplace"),
                 ])
                 ->groupBy('date')
@@ -193,29 +193,29 @@ class MarketplaceHealthService
     public function getErrorBreakdown(): array
     {
         return $this->cached('marketplace_error_breakdown', 900, function () {
-            $ebayErrors = DB::table('ebay_sync_logs')
-                ->where('status', 'error')
-                ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
-                ->whereNotNull('error_message')
+            $ebayErrors = $this->syncLogs('ebay_sync_logs')
+                ->where('l.status', 'error')
+                ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+                ->whereNotNull('l.error_message')
                 ->select([
-                    'error_message',
+                    'l.error_message',
                     DB::raw('COUNT(*) as count'),
                     DB::raw("'ebay' as marketplace"),
                 ])
-                ->groupBy('error_message')
+                ->groupBy('l.error_message')
                 ->orderByDesc('count')
                 ->limit(20);
 
-            $shopifyErrors = DB::table('shopify_sync_logs')
-                ->where('status', 'error')
-                ->whereBetween('created_at', [$this->startDate, $this->endDate.' 23:59:59'])
-                ->whereNotNull('error_message')
+            $shopifyErrors = $this->syncLogs('shopify_sync_logs')
+                ->where('l.status', 'error')
+                ->whereBetween('l.created_at', [$this->startDate, $this->endDate.' 23:59:59'])
+                ->whereNotNull('l.error_message')
                 ->select([
-                    'error_message',
+                    'l.error_message',
                     DB::raw('COUNT(*) as count'),
                     DB::raw("'shopify' as marketplace"),
                 ])
-                ->groupBy('error_message')
+                ->groupBy('l.error_message')
                 ->orderByDesc('count')
                 ->limit(20);
 
@@ -321,13 +321,13 @@ class MarketplaceHealthService
                 continue;
             }
 
-            $row = DB::table($table)
-                ->whereBetween('created_at', [$startDate, $endDate.' 23:59:59'])
+            $row = $this->syncLogs($table)
+                ->whereBetween('l.created_at', [$startDate, $endDate.' 23:59:59'])
                 ->select([
                     DB::raw('COUNT(*) as total'),
-                    DB::raw("COUNT(*) FILTER (WHERE status = 'success') as successes"),
-                    DB::raw('COALESCE(SUM(response_time_ms) FILTER (WHERE response_time_ms IS NOT NULL), 0) as total_ms'),
-                    DB::raw('COUNT(*) FILTER (WHERE response_time_ms IS NOT NULL) as ms_count'),
+                    DB::raw("COUNT(*) FILTER (WHERE l.status = 'success') as successes"),
+                    DB::raw('COALESCE(SUM(l.response_time_ms) FILTER (WHERE l.response_time_ms IS NOT NULL), 0) as total_ms'),
+                    DB::raw('COUNT(*) FILTER (WHERE l.response_time_ms IS NOT NULL) as ms_count'),
                 ])
                 ->first();
 
