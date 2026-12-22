@@ -423,6 +423,9 @@ class AiPromptController extends Controller
             abort(403);
         }
 
+        // Another organization's private prompt must not be readable by duplicating it
+        $this->authorize('duplicate', $prompt);
+
         try {
             $duplicate = $prompt->duplicateFor($organization?->id, $user->id);
 

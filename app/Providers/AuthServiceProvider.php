@@ -7,6 +7,7 @@ use App\Models\Organization\Organization;
 use App\Models\User\Role;
 use App\Models\User\User;
 use App\Policies\AI\AiCategoryPromptPolicy;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Gate;
 
@@ -165,51 +166,61 @@ class AuthServiceProvider extends ServiceProvider
             return $user->hasPermission('roles.delete');
         });
 
-        Gate::define('view-role', function (User $user, ?Role $role = null) {
+        // Tenancy for role definitions: system roles (organization_id NULL) are shared by every tenant and
+        // other organizations' custom roles are none of this user's business. Only a super_admin (handled in
+        // Gate::before) or a user holding an EXPLICIT roles.edit_system permission may touch those.
+        // Note hasPermission() is true for owner/admin for anything, so it cannot be used for this check.
+        $ownsRole = fn (User $user, Role $role): bool => $role->organization_id !== null
+            && (int) $role->organization_id === (int) $user->organization_id;
+        $canEditSystemRoles = fn (User $user): bool => in_array('roles.edit_system', $user->getEffectivePermissions(), true);
+
+        Gate::define('view-role', function (User $user, ?Role $role = null) use ($ownsRole) {
+            if ($role && $role->organization_id !== null && ! $ownsRole($user, $role)) {
+                return false;
+            }
+
             return $user->hasPermission('roles.view');
         });
 
-        Gate::define('edit-role', function (User $user, Role $role) {
-            // Organization owners can edit any role
-            if ($user->hasPermission('roles.edit_system') || $user->getPrimaryRole() === 'organization_owner') {
+        Gate::define('edit-role', function (User $user, Role $role) use ($ownsRole, $canEditSystemRoles) {
+            if (! $ownsRole($user, $role)) {
+                return $canEditSystemRoles($user);
+            }
+
+            // Organization owners can edit any role of their own organization
+            if ($user->getPrimaryRole() === 'organization_owner') {
                 return true;
             }
 
-            // Users can edit roles if they have permission
-            if (! $user->hasPermission('roles.edit')) {
-                return false;
-            }
-
-            // Can't edit system roles unless you're an organization owner
-            if ($role->is_system && $user->getPrimaryRole() !== 'organization_owner') {
-                return false;
-            }
-
-            // Can edit roles in same organization
-            return $role->organization_id === $user->organization_id;
+            // Everyone else needs roles.edit and cannot touch system-flagged roles
+            return $user->hasPermission('roles.edit') && ! $role->is_system;
         });
 
-        Gate::define('delete-role', function (User $user, Role $role) {
-            // Organization owners can delete any non-default role
+        Gate::define('delete-role', function (User $user, Role $role) use ($ownsRole) {
+            if (! $ownsRole($user, $role)) {
+                return false;
+            }
+
+            // Organization owners can delete any non-default role of their own organization
             if ($user->getPrimaryRole() === 'organization_owner') {
                 return ! $role->is_default;
             }
 
             return $user->hasPermission('roles.delete') &&
-                   $role->organization_id === $user->organization_id &&
                    ! $role->is_default &&
                    ! $role->is_system;
         });
 
-        Gate::define('manage-permissions', function (User $user, Role $role) {
-            // Organization owners can manage all permissions
+        Gate::define('manage-permissions', function (User $user, Role $role) use ($ownsRole, $canEditSystemRoles) {
+            if (! $ownsRole($user, $role)) {
+                return $canEditSystemRoles($user);
+            }
+
             if ($user->getPrimaryRole() === 'organization_owner') {
                 return true;
             }
 
-            return $user->hasPermission('roles.edit') &&
-                   $role->organization_id === $user->organization_id &&
-                   ! $role->is_system;
+            return $user->hasPermission('roles.edit') && ! $role->is_system;
         });
 
         // ================================
@@ -310,10 +321,31 @@ class AuthServiceProvider extends ServiceProvider
         // ================================
         // WILDCARD GATE FOR SUPER ADMINS
         // ================================
-        Gate::before(function (User $user, string $ability) {
+        Gate::before(function (User $user, string $ability, array $arguments = []) {
             // Super admins bypass all gates (check role directly)
             if ($user->hasRole('super_admin')) {
                 return true;
+            }
+
+            // Tenancy: the blanket owner/admin allowances below must never reach a record that belongs to
+            // another organization (e.g. editing another tenant's user or role via route `can:` middleware).
+            $subject = $arguments[0] ?? null;
+            if ($subject instanceof Organization
+                && $user->organization_id !== null
+                && (int) $subject->id !== (int) $user->organization_id) {
+                return false;
+            }
+            if ($subject instanceof Model
+                && $user->organization_id !== null
+                && $subject->getAttribute('organization_id') !== null
+                && (int) $subject->getAttribute('organization_id') !== (int) $user->organization_id) {
+                return false;
+            }
+
+            // Role-definition gates enforce tenancy themselves; owner/admin must not skip them,
+            // otherwise they could edit shared system roles or another organization's roles.
+            if (in_array($ability, ['view-role', 'edit-role', 'delete-role', 'manage-permissions'], true)) {
+                return null;
             }
 
             // Users with admin.access AND wildcard permission bypass all gates
@@ -323,11 +355,6 @@ class AuthServiceProvider extends ServiceProvider
 
             // Organization owners have most permissions
             if ($user->getPrimaryRole() === 'organization_owner') {
-                // Let specific gates handle role management logic
-                if (in_array($ability, ['edit-role', 'delete-role', 'manage-permissions'])) {
-                    return null;
-                }
-
                 return true;
             }
 
@@ -402,14 +429,16 @@ class AuthServiceProvider extends ServiceProvider
         });
 
         Gate::define('deleteRole', function (User $user, Role $role) {
-            return $role->organization_id === $user->organization_id &&
+            return (int) $role->organization_id === (int) $user->organization_id &&
+                $role->organization_id !== null &&
                 ! $role->is_default &&
                 $user->hasPermission('roles.delete');
         });
 
         Gate::define('managePermissions', function (User $user, Role $role) {
             return $user->hasPermission('roles.manage_permissions') &&
-                ($role->organization_id === $user->organization_id || $user->hasPermission('roles.edit_system'));
+                $role->organization_id !== null &&
+                (int) $role->organization_id === (int) $user->organization_id;
         });
     }
 }

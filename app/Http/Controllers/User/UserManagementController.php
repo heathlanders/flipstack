@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class UserManagementController extends Controller
@@ -245,7 +246,10 @@ class UserManagementController extends Controller
                 'permissions' => $user->permissions ?? [],
                 'current_role_id' => $user->roles()->first()?->id,
             ],
-            'available_roles' => Role::active()->get(['id', 'name', 'slug', 'description']),
+            'available_roles' => Role::forOrganization(auth()->user()->organization_id)->active()->get(['id', 'name', 'slug', 'description', 'level', 'organization_id', 'is_active'])
+                ->filter(fn (Role $role) => auth()->user()->canGrantRole($role))
+                ->values()
+                ->map(fn (Role $role) => $role->only(['id', 'name', 'slug', 'description'])),
             'departments' => $this->getDepartmentOptions(),
             'timezones' => $this->getTimezoneOptions(),
             'available_permissions' => $this->getAvailablePermissions(),
@@ -280,6 +284,19 @@ class UserManagementController extends Controller
             'permissions' => ['array'],
             'role_id' => ['nullable', 'exists:roles,id'],
         ]);
+
+        $roleChange = null;
+        if ($request->filled('role_id')) {
+            $newRole = Role::find($request->role_id);
+            $currentRole = $user->roles()->first();
+
+            if (! $currentRole || $currentRole->id !== $newRole->id) {
+                if ($error = $request->user()->roleChangeError($user, $newRole)) {
+                    throw ValidationException::withMessages(['role_id' => $error]);
+                }
+                $roleChange = ['from' => $currentRole?->slug, 'to' => $newRole->slug, 'role_id' => $newRole->id];
+            }
+        }
 
         try {
             DB::transaction(function () use ($request, $user) {
@@ -336,6 +353,18 @@ class UserManagementController extends Controller
                     ]);
                 }
             });
+
+            if ($roleChange) {
+                audit_event(
+                    'user.role.assigned',
+                    "Changed role of {$user->name} from ".($roleChange['from'] ?? 'none')." to {$roleChange['to']}",
+                    $user,
+                    ['previous_role' => $roleChange['from'], 'role' => $roleChange['to'], 'role_id' => $roleChange['role_id'], 'source' => 'web'],
+                    'warning',
+                    'user',
+                    $request->user(),
+                );
+            }
 
             return redirect()->route('users.show', $user)
                 ->with('success', 'User updated successfully!');

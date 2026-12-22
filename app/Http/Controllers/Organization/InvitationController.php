@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class InvitationController extends Controller
@@ -33,6 +34,7 @@ class InvitationController extends Controller
     {
         $user = $request->user();
         $organization = $user->organization;
+        $this->authorizeManageInvitations($user);
         $showHistory = $request->boolean('history', false);
 
         // Query for pending invitations
@@ -116,12 +118,14 @@ class InvitationController extends Controller
     {
         $user = $request->user();
         $organization = $user->organization;
+        $this->authorizeManageInvitations($user);
 
         $request->validate([
             'email' => ['required', 'email', 'max:255'],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['integer', 'exists:roles,id'],
         ]);
+        $this->assertRolesGrantable($user, $request->roles);
 
         // Check if user already exists in this organization
         $existingUser = User::where('email', $request->email)
@@ -172,6 +176,7 @@ class InvitationController extends Controller
     {
         $user = $request->user();
         $organization = $user->organization;
+        $this->authorizeManageInvitations($user);
 
         $request->validate([
             'emails' => ['required', 'array', 'min:1', 'max:50'],
@@ -179,6 +184,7 @@ class InvitationController extends Controller
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['integer', 'exists:roles,id'],
         ]);
+        $this->assertRolesGrantable($user, $request->roles);
 
         $emails = array_unique(array_map('strtolower', array_map('trim', $request->emails)));
         $results = [
@@ -257,6 +263,7 @@ class InvitationController extends Controller
     public function destroy(Request $request, OrganizationInvitation $invitation)
     {
         $user = $request->user();
+        $this->authorizeManageInvitations($user);
 
         // Ensure the invitation belongs to the user's organization
         if ($invitation->organization_id !== $user->organization_id) {
@@ -264,6 +271,15 @@ class InvitationController extends Controller
         }
 
         $invitation->delete();
+
+        audit_event(
+            'user.invitation.cancelled',
+            "Cancelled invitation for {$invitation->email}",
+            $invitation,
+            ['invited_email' => $invitation->email, 'roles' => $invitation->roles, 'source' => 'web'],
+            'info',
+            'user',
+        );
 
         return back()->with('success', 'Invitation cancelled successfully.');
     }
@@ -274,6 +290,7 @@ class InvitationController extends Controller
     public function resend(Request $request, OrganizationInvitation $invitation)
     {
         $user = $request->user();
+        $this->authorizeManageInvitations($user);
 
         // Ensure the invitation belongs to the user's organization
         if ($invitation->organization_id !== $user->organization_id) {
@@ -292,6 +309,15 @@ class InvitationController extends Controller
         // Resend the notification
         Notification::route('mail', $invitation->email)
             ->notify(new UserInvitationNotification($invitation));
+
+        audit_event(
+            'user.invitation.resent',
+            "Resent invitation to {$invitation->email}",
+            $invitation,
+            ['invited_email' => $invitation->email, 'source' => 'web'],
+            'info',
+            'user',
+        );
 
         return back()->with('success', 'Invitation resent successfully to '.$invitation->email);
     }
@@ -358,6 +384,32 @@ class InvitationController extends Controller
             ],
             'existingUser' => $existingUser ? true : false,
         ]);
+    }
+
+    /**
+     * Only users who may create users (users.create, organization owner or admin) manage invitations.
+     */
+    protected function authorizeManageInvitations(User $user): void
+    {
+        abort_unless($user->organization && $user->can('createUser', $user->organization), 403, 'Unauthorized action.');
+    }
+
+    /**
+     * An invitation cannot grant a role the inviter could not hand out themselves
+     * (above their own level, super_admin, another org's role, or an inactive role).
+     */
+    protected function assertRolesGrantable(User $inviter, array $roleIds): void
+    {
+        $roleIds = array_values(array_unique($roleIds));
+        $roles = Role::whereIn('id', $roleIds)->get();
+
+        $denied = $roles->count() !== count($roleIds) || $roles->contains(fn (Role $role) => ! $inviter->canGrantRole($role));
+
+        if ($denied) {
+            throw ValidationException::withMessages([
+                'roles' => 'You cannot invite someone with a role higher than your own or outside your organization.',
+            ]);
+        }
     }
 
     /**
@@ -470,6 +522,17 @@ class InvitationController extends Controller
             }
 
             $invitation->accept();
+
+            audit_event(
+                'user.invitation.accepted',
+                "{$existingUser->email} accepted an invitation to {$invitation->organization->name}",
+                $invitation,
+                ['invited_email' => $invitation->email, 'roles' => $invitation->roles, 'existing_user' => true, 'source' => 'web'],
+                'info',
+                'user',
+                $existingUser->fresh(),
+                $invitation->organization,
+            );
 
             Auth::login($existingUser->fresh());
 

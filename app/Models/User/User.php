@@ -154,6 +154,84 @@ class User extends Authenticatable implements MustVerifyEmail
         }
     }
 
+    /**
+     * Highest roles.level among the roles this user holds in their organization (0 when none).
+     */
+    public function highestRoleLevel(): int
+    {
+        return (int) $this->roles()
+            ->wherePivot('organization_id', $this->organization_id)
+            ->max('roles.level');
+    }
+
+    /**
+     * Whether this user may hand $role to somebody in their own organization (invite or assign).
+     * Blocks privilege escalation: nobody grants a role above their own level, super_admin is
+     * only grantable by a super_admin, and roles of other organizations or inactive roles are never grantable.
+     */
+    public function canGrantRole(Role $role): bool
+    {
+        if (! $role->is_active) {
+            return false;
+        }
+
+        if ($role->organization_id !== null && (int) $role->organization_id !== (int) $this->organization_id) {
+            return false;
+        }
+
+        if ($role->slug === 'super_admin') {
+            return $this->hasRole('super_admin');
+        }
+
+        return (int) $role->level <= $this->highestRoleLevel();
+    }
+
+    /**
+     * Why this user may not move $target onto $newRole, or null when the change is allowed.
+     * Rules: needs roles.assign_users; not on yourself; only roles you could grant yourself (see canGrantRole);
+     * never a user who currently outranks you; never demote the last organization owner.
+     */
+    public function roleChangeError(User $target, Role $newRole): ?string
+    {
+        if ((int) $target->organization_id !== (int) $this->organization_id) {
+            return 'You can only change roles of users in your own organization.';
+        }
+
+        if ($this->id === $target->id) {
+            return 'You cannot change your own role.';
+        }
+
+        if (! $this->hasPermission('roles.assign_users')) {
+            return 'You do not have permission to assign roles.';
+        }
+
+        if (! $this->canGrantRole($newRole)) {
+            return 'You cannot assign a role above your own or outside your organization.';
+        }
+
+        if ($target->highestRoleLevel() > $this->highestRoleLevel() && ! $this->hasRole('super_admin')) {
+            return 'You cannot change the role of a user who outranks you.';
+        }
+
+        if ($newRole->slug !== 'organization_owner' && $target->hasRole('organization_owner') && ! $target->hasOtherOrganizationOwner()) {
+            return 'This is the last organization owner; assign another owner first.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether another user in the same organization holds the organization_owner role.
+     */
+    public function hasOtherOrganizationOwner(): bool
+    {
+        return self::where('organization_id', $this->organization_id)
+            ->where('id', '!=', $this->id)
+            ->whereHas('roles', fn ($q) => $q->where('slug', 'organization_owner')
+                ->where('user_roles.organization_id', $this->organization_id))
+            ->exists();
+    }
+
     public function removeRole(Role $role, ?int $organizationId = null): void
     {
         $detached = $this->roles()->wherePivot('organization_id', $organizationId)->detach($role->id);
@@ -256,6 +334,24 @@ class User extends Authenticatable implements MustVerifyEmail
         ]);
 
         return true;
+    }
+
+    /**
+     * Whether this user is the designated lead of the team (teams.team_lead_id).
+     */
+    public function isTeamLead(Team $team): bool
+    {
+        return $team->team_lead_id !== null && (int) $team->team_lead_id === (int) $this->id;
+    }
+
+    /**
+     * Whether this user leads at least one team that $other is a member of.
+     */
+    public function leadsAnyTeamWith(User $other): bool
+    {
+        $teamIds = $other->userTeams()->pluck('teams.id');
+
+        return Team::where('team_lead_id', $this->id)->whereIn('id', $teamIds)->exists();
     }
 
     public function isMemberOfTeam(Team $team): bool

@@ -12,7 +12,7 @@ class ProductIntakeQueuePolicy
      */
     public function view(User $user, ProductIntakeQueue $queueItem): bool
     {
-        return $user->currentTeam->id === $queueItem->team_id;
+        return $this->sameTeam($user, $queueItem);
     }
 
     /**
@@ -20,7 +20,7 @@ class ProductIntakeQueuePolicy
      */
     public function update(User $user, ProductIntakeQueue $queueItem): bool
     {
-        return $user->currentTeam->id === $queueItem->team_id;
+        return $this->sameTeam($user, $queueItem);
     }
 
     /**
@@ -28,6 +28,16 @@ class ProductIntakeQueuePolicy
      */
     public function delete(User $user, ProductIntakeQueue $queueItem): bool
     {
-        return $user->currentTeam->id === $queueItem->team_id;
+        return $this->sameTeam($user, $queueItem);
+    }
+
+    /**
+     * Queue items are team-scoped. A user with no current team matches nothing (a null team
+     * must never equal a null team_id).
+     */
+    private function sameTeam(User $user, ProductIntakeQueue $queueItem): bool
+    {
+        return $user->current_team_id !== null
+            && (int) $user->current_team_id === (int) $queueItem->team_id;
     }
 }

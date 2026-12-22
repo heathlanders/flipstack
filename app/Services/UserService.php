@@ -80,6 +80,16 @@ class UserService
             return $invitation;
         });
 
+        audit_event(
+            'user.invited',
+            "Invited {$data['email']}",
+            $invitation,
+            ['invited_email' => $data['email'], 'roles' => $data['roles'] ?? [], 'source' => 'web'],
+            'info',
+            'user',
+            $invitedBy,
+        );
+
         // Send invitation email outside transaction so mail/queue failures
         // don't roll back the invitation record
         Notification::route('mail', $data['email'])
@@ -124,6 +134,17 @@ class UserService
                 'invitation_id' => $invitation->id,
                 'invited_by' => $invitation->invitedBy?->name,
             ]);
+
+            audit_event(
+                'user.invitation.accepted',
+                "{$user->email} accepted an invitation to {$invitation->organization->name}",
+                $invitation,
+                ['invited_email' => $invitation->email, 'roles' => $invitation->roles, 'created_user_id' => $user->id, 'source' => 'web'],
+                'info',
+                'user',
+                $user,
+                $invitation->organization,
+            );
 
             return $user;
         });
@@ -172,6 +193,17 @@ class UserService
                 'invited_by' => $invitation->invitedBy?->name,
                 'organization_name' => $orgData['name'],
             ]);
+
+            audit_event(
+                'user.invitation.accepted',
+                "{$user->email} accepted an organization owner invitation",
+                $invitation,
+                ['invited_email' => $invitation->email, 'roles' => $invitation->roles, 'created_user_id' => $user->id, 'as_org_owner' => true, 'source' => 'web'],
+                'info',
+                'user',
+                $user,
+                $user->fresh()->organization,
+            );
 
             return $user;
         });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ResolvesOrganization;
 use App\Http\Controllers\Controller;
+use App\Models\User\Role;
 use App\Models\User\User;
 use App\Models\User\UserActivityLog;
 use Illuminate\Http\JsonResponse;
@@ -82,6 +83,14 @@ class UserController extends Controller
         $user = $request->user();
         $organizationId = $this->resolveOrganizationId($user);
 
+        // No handing out a role above your own, super_admin, or another organization's role
+        if ($request->filled('role_id') && ! $user->canGrantRole(Role::findOrFail($request->role_id))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You cannot assign a role above your own or outside your organization.',
+            ], 403);
+        }
+
         try {
             $newUser = User::create([
                 'name' => $request->name,
@@ -94,6 +103,16 @@ class UserController extends Controller
                 $newUser->roles()->attach($request->role_id, [
                     'organization_id' => $organizationId,
                 ]);
+
+                audit_event(
+                    'user.role.assigned',
+                    "Assigned role {$request->role_id} to new user {$newUser->name}",
+                    $newUser,
+                    ['role_id' => (int) $request->role_id, 'source' => 'mobile'],
+                    'warning',
+                    'user',
+                    $user,
+                );
             }
 
             $newUser->load(['roles', 'userTeams']);
@@ -144,6 +163,20 @@ class UserController extends Controller
             return response()->json(['success' => false, 'message' => 'User not found'], 404);
         }
 
+        $roleChange = null;
+        if ($request->filled('role_id')) {
+            $newRole = Role::findOrFail($request->role_id);
+            $roleChange = ['from' => $user->getPrimaryRole(), 'to' => $newRole->slug, 'role_id' => $newRole->id];
+            $unchanged = $user->roles()->pluck('roles.id')->map(fn ($id) => (int) $id)->all() === [(int) $newRole->id];
+
+            if (! $unchanged && ($error = $currentUser->roleChangeError($user, $newRole))) {
+                return response()->json(['success' => false, 'message' => $error], 403);
+            }
+            if ($unchanged) {
+                $roleChange = null;
+            }
+        }
+
         try {
             $user->update($request->only(['name', 'email', 'is_active']));
 
@@ -151,6 +184,18 @@ class UserController extends Controller
                 $user->roles()->syncWithPivotValues([$request->role_id], [
                     'organization_id' => $organizationId,
                 ]);
+            }
+
+            if ($roleChange) {
+                audit_event(
+                    'user.role.assigned',
+                    "Changed role of {$user->name} from ".($roleChange['from'] ?? 'none')." to {$roleChange['to']}",
+                    $user,
+                    ['previous_role' => $roleChange['from'], 'role' => $roleChange['to'], 'role_id' => $roleChange['role_id'], 'source' => 'mobile'],
+                    'warning',
+                    'user',
+                    $currentUser,
+                );
             }
 
             $user->load(['roles', 'userTeams']);

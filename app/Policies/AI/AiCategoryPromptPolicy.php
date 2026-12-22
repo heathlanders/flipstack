@@ -86,8 +86,15 @@ class AiCategoryPromptPolicy
      */
     public function duplicate(User $user, AiCategoryPrompt $prompt): bool
     {
-        // Can duplicate any prompt if user has create permission
-        return $user->hasPermission('ai_prompts.create');
+        if (! $user->hasPermission('ai_prompts.create')) {
+            return false;
+        }
+
+        // Duplicating copies the prompt body, so it needs the same visibility as viewing:
+        // system/global prompts or the user's own organization's prompts, never another org's.
+        return $prompt->is_system ||
+               $prompt->organization_id === null ||
+               $prompt->organization_id === $user->organization_id;
     }
 
     /**

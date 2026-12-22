@@ -8,6 +8,7 @@ use App\Models\User\Role;
 use App\Models\User\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class RoleManagementController extends Controller
@@ -27,7 +28,8 @@ class RoleManagementController extends Controller
 
         $this->authorize('viewRoles', $organization);
 
-        $query = Role::with(['users' => function ($q) use ($organization) {
+        // Only shared system roles and this organization's own custom roles
+        $query = Role::forOrganization($organization->id)->with(['users' => function ($q) use ($organization) {
             $q->where('users.organization_id', $organization->id);
         }]);
 
@@ -76,7 +78,7 @@ class RoleManagementController extends Controller
 
         // Summary statistics
         $stats = [
-            'total_roles' => Role::count(),
+            'total_roles' => Role::forOrganization($organization->id)->count(),
             'custom_roles' => Role::where('organization_id', $organization->id)->count(),
             'system_roles' => Role::whereNull('organization_id')->count(),
             'roles_in_use' => Role::whereHas('users', function ($q) use ($organization) {
@@ -124,6 +126,8 @@ class RoleManagementController extends Controller
             'template' => ['nullable', 'string'], // For role templates
         ]);
 
+        $this->assertNameNotReserved($request->name);
+
         try {
             $user = $request->user();
             $organization = $user->organization;
@@ -157,7 +161,7 @@ class RoleManagementController extends Controller
      */
     public function show(Role $role)
     {
-        $this->authorize('viewRole', $role);
+        $this->authorize('view-role', $role);
 
         $organization = auth()->user()->organization;
 
@@ -207,8 +211,8 @@ class RoleManagementController extends Controller
             'permission_analysis' => $permissionAnalysis,
             'available_permissions' => $this->getAvailablePermissions(),
             'permission_categories' => $this->getPermissionCategories(),
-            'can_edit' => auth()->user()->can('update', $role),
-            'can_delete' => auth()->user()->can('delete', $role),
+            'can_edit' => auth()->user()->can('edit-role', $role),
+            'can_delete' => auth()->user()->can('delete-role', $role),
             'can_assign_users' => auth()->user()->hasPermission('roles.assign_users'),
         ]);
     }
@@ -218,7 +222,7 @@ class RoleManagementController extends Controller
      */
     public function edit(Role $role)
     {
-        $this->authorize('update', $role);
+        $this->authorize('edit-role', $role);
 
         return Inertia::render('Roles/Edit', [
             'role' => [
@@ -242,7 +246,7 @@ class RoleManagementController extends Controller
      */
     public function update(Request $request, Role $role)
     {
-        $this->authorize('update', $role);
+        $this->authorize('edit-role', $role);
 
         $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -251,6 +255,10 @@ class RoleManagementController extends Controller
             'permissions.*' => ['string', 'in:'.implode(',', array_keys($this->getAvailablePermissions()))],
             'is_active' => ['boolean'],
         ]);
+
+        if ($role->organization_id !== null) {
+            $this->assertNameNotReserved($request->name);
+        }
 
         try {
             $oldPermissions = $role->permissions ?? [];
@@ -287,7 +295,7 @@ class RoleManagementController extends Controller
      */
     public function destroy(Request $request, Role $role)
     {
-        $this->authorize('delete', $role);
+        $this->authorize('delete-role', $role);
 
         try {
             // Check if role is in use
@@ -325,7 +333,7 @@ class RoleManagementController extends Controller
      */
     public function permissions(Role $role)
     {
-        $this->authorize('managePermissions', $role);
+        $this->authorize('manage-permissions', $role);
 
         return Inertia::render('Roles/Permissions', [
             'role' => [
@@ -344,7 +352,7 @@ class RoleManagementController extends Controller
      */
     public function updatePermissions(Request $request, Role $role)
     {
-        $this->authorize('managePermissions', $role);
+        $this->authorize('manage-permissions', $role);
 
         $request->validate([
             'permissions' => ['array'],
@@ -376,6 +384,21 @@ class RoleManagementController extends Controller
 
         } catch (\Exception $e) {
             return back()->withErrors(['error' => 'Failed to update permissions.']);
+        }
+    }
+
+    /**
+     * Custom role names are slugified, and User::hasRole()/getPrimaryRole() trust slugs, so a custom role named
+     * "Admin" would be treated as the real admin role. Reject names that collide with a system role slug.
+     */
+    private function assertNameNotReserved(string $name): void
+    {
+        $reserved = Role::whereNull('organization_id')->pluck('slug')->all();
+
+        if (array_intersect([Str::slug($name), Str::slug($name, '_')], $reserved)) {
+            throw ValidationException::withMessages([
+                'name' => 'This name is reserved for a system role. Please choose another.',
+            ]);
         }
     }
 

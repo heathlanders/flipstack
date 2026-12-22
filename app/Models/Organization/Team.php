@@ -79,7 +79,12 @@ class Team extends Model
 
     public function activeUsers(): BelongsToMany
     {
-        return $this->users()->wherePivot('is_active', true);
+        // Membership with an is_active flag lives in user_teams (the table User::joinTeam() writes);
+        // the Jetstream team_user table has no is_active column, so querying it here always errored.
+        return $this->belongsToMany(User::class, 'user_teams')
+            ->withPivot('role_id', 'joined_at', 'is_active', 'permissions')
+            ->withTimestamps()
+            ->wherePivot('is_active', true);
     }
 
     public function roles(): BelongsToMany
