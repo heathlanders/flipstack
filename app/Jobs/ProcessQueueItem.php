@@ -47,6 +47,9 @@ class ProcessQueueItem implements ShouldQueue
      */
     protected array $originalPhotos = [];
 
+    /** ai_confidence_score for each level the model can report; the column is numeric. */
+    protected const CONFIDENCE_SCORES = ['high' => 0.90, 'medium' => 0.70, 'low' => 0.40, 'none' => 0.10];
+
     public function __construct(
         public ProductIntakeQueue $queueItem
     ) {}
@@ -231,7 +234,7 @@ class ProcessQueueItem implements ShouldQueue
             // ========================================
             // STEP 6: Enhanced Confidence & Quality Scoring
             // ========================================
-            $scoringResults = $this->calculateEnhancedScoring($researchData, $supplierContext, $validator);
+            $scoringResults = $this->calculateEnhancedScoring($researchData, $validator);
 
             // ========================================
             // STEP 7: Create AI Analysis Record
@@ -454,21 +457,11 @@ class ProcessQueueItem implements ShouldQueue
     /**
      * Calculate enhanced confidence and quality scoring
      */
-    protected function calculateEnhancedScoring(?array $researchData, array $supplierContext, ProductDataValidator $validator): array
+    protected function calculateEnhancedScoring(?array $researchData, ProductDataValidator $validator): array
     {
         try {
-            // Base confidence from research quality
-            $baseConfidence = $this->calculateBaseConfidence($researchData ?? []);
-
-            // Completeness boost
+            $modelConfidence = $this->modelConfidence($researchData);
             $completenessScore = $this->getCompletenessScore();
-            $completenessBoost = $this->calculateCompletenessBoost($completenessScore);
-
-            // Supplier reliability boost
-            $supplierBoost = $supplierContext['reliability_boost'] ?? 0;
-
-            // Final confidence (capped at 100%)
-            $finalConfidence = min(1.0, $baseConfidence + $completenessBoost + $supplierBoost);
 
             // Quality scoring with completeness enhancement
             $baseQualityScore = 50; // Default
@@ -485,12 +478,10 @@ class ProcessQueueItem implements ShouldQueue
             $adjustedQualityScore = $baseQualityScore * (1 + ($completenessScore / 100) * 0.2);
 
             return [
-                'confidence_score' => round($finalConfidence, 2),
+                'confidence_score' => self::CONFIDENCE_SCORES[$modelConfidence] ?? null,
                 'confidence_breakdown' => [
-                    'base_confidence' => $baseConfidence,
-                    'completeness_boost' => $completenessBoost,
-                    'supplier_boost' => $supplierBoost,
-                    'final_confidence' => $finalConfidence,
+                    'model_confidence' => $modelConfidence,
+                    'field_completeness' => $this->fieldCompleteness($researchData),
                 ],
                 'quality_score' => min(100, round($adjustedQualityScore)),
                 'completeness_score' => $completenessScore,
@@ -500,7 +491,7 @@ class ProcessQueueItem implements ShouldQueue
             Log::error('Enhanced scoring calculation failed', ['error' => $e->getMessage()]);
 
             return [
-                'confidence_score' => 0.5,
+                'confidence_score' => null,
                 'confidence_breakdown' => null,
                 'quality_score' => 50,
                 'completeness_score' => $this->getCompletenessScore(),
@@ -541,42 +532,37 @@ class ProcessQueueItem implements ShouldQueue
     }
 
     /**
-     * Calculate completeness boost for confidence
+     * How sure the model said it was in Stage 1. Null when it gave no valid level; never
+     * derived from filled fields.
      */
-    protected function calculateCompletenessBoost(float $completenessScore): float
+    protected function modelConfidence(?array $researchData): ?string
     {
-        if ($completenessScore < 60) {
-            return 0;
+        $result = $researchData['stage1_identification']['identification_results'] ?? [];
+        $level = $result['identification_confidence'] ?? null;
+
+        if (($result['product_identified'] ?? null) === false) {
+            return 'none';
         }
 
-        return round(($completenessScore - 60) / 400, 3); // Max 0.10 boost at 100%
+        $level = is_string($level) ? strtolower(trim($level)) : '';
+
+        return isset(self::CONFIDENCE_SCORES[$level]) ? $level : null;
     }
 
     /**
-     * Calculate base confidence from research data
+     * Share (0 to 1) of the key listing fields that are filled. Says nothing about
+     * whether their values are right.
      */
-    protected function calculateBaseConfidence(array $researchData): float
+    protected function fieldCompleteness(?array $researchData): float
     {
-        if (empty($researchData)) {
-            return 0.3;
-        }
+        $fields = [
+            $researchData['product_identity']['brand'] ?? null,
+            $researchData['product_identity']['model'] ?? null,
+            $researchData['market_pricing']['recommended_list_price'] ?? null,
+            $researchData['product_details']['description'] ?? null,
+        ];
 
-        $confidence = 0.5;
-
-        if (! empty($researchData['product_identity']['brand'])) {
-            $confidence += 0.1;
-        }
-        if (! empty($researchData['product_identity']['model'])) {
-            $confidence += 0.1;
-        }
-        if (! empty($researchData['market_pricing']['recommended_list_price'])) {
-            $confidence += 0.1;
-        }
-        if (! empty($researchData['product_details']['description'])) {
-            $confidence += 0.1;
-        }
-
-        return round(min(0.9, $confidence), 2);
+        return count(array_filter($fields)) / count($fields);
     }
 
     /**
@@ -655,7 +641,7 @@ class ProcessQueueItem implements ShouldQueue
             'detected_model' => $identity['model'] ?? $this->queueItem->model_number,
             'ai_description' => $details['description'] ?? null,
             'ai_specifications' => $details['specifications'] ?? [],
-            'confidence_score' => $scoringResults['confidence_score'] ?? 0.5,
+            'confidence_score' => $scoringResults['confidence_score'],
             'raw_response' => $researchData,
             'verification_status' => 'pending',
         ];
@@ -674,7 +660,6 @@ class ProcessQueueItem implements ShouldQueue
             $createData['enhanced_features'] = [
                 'fragility_detection' => $this->detectFragileProduct(),
                 'condition_based_photos' => true,
-                'completeness_boost_applied' => ($scoringResults['completeness_score'] ?? 0) >= 60,
             ];
         }
 
@@ -764,73 +749,35 @@ class ProcessQueueItem implements ShouldQueue
     }
 
     /**
-     * Determine processing status
+     * Determine processing status. Only a medium or high model confidence can lift an
+     * item out of needs_review; filled fields and quality can only hold it back.
      */
     protected function determineProcessingStatus(array $scoringResults, ?array $researchData = null): string
     {
-        $confidence = $scoringResults['confidence_score'] ?? 0;
+        $confidence = $scoringResults['confidence_breakdown']['model_confidence'] ?? null;
+        $completeness = $scoringResults['confidence_breakdown']['field_completeness'] ?? 0;
         $qualityScore = $scoringResults['quality_score'] ?? 0;
 
-        $status = 'needs_major_review';
-        if ($confidence >= 0.8 && $qualityScore >= 80) {
-            $status = 'ready_for_listing';
-        } elseif ($confidence >= 0.6 && $qualityScore >= 60) {
-            $status = 'needs_minor_review';
-        } elseif ($confidence >= 0.4) {
-            $status = 'needs_review';
+        if ($qualityScore < 60 || $this->requiresHumanReview($confidence, $researchData)) {
+            return 'needs_review';
         }
 
-        // Guardrail: never let a hallucinated or unverified item auto-pass to listing.
-        // If Stage 1 was not confident, the product was not identified, or no relevant
-        // images cleared the floor, cap the status at needs_review so a human checks it.
-        if ($this->requiresHumanReview($researchData)) {
-            $passThrough = ['ready_for_listing', 'needs_minor_review'];
-            if (in_array($status, $passThrough, true)) {
-                Log::info('Capping processing status to needs_review (low confidence / no relevant images)', [
-                    'queue_item_id' => $this->queueItem->id,
-                    'would_have_been' => $status,
-                ]);
-
-                return 'needs_review';
-            }
-        }
-
-        return $status;
+        return $confidence === 'high' && $completeness >= 0.75 && $qualityScore >= 80
+            ? 'ready_for_listing'
+            : 'needs_minor_review';
     }
 
     /**
-     * Decide whether research output must be human-reviewed regardless of numeric score:
-     * manual research needed, low/none identification confidence, product not identified,
-     * or no relevant images.
+     * Whether a person must check the item regardless of how complete it looks: no
+     * research result, manual research needed, model confidence low or missing, or no
+     * relevant images.
      */
-    protected function requiresHumanReview(?array $researchData): bool
+    protected function requiresHumanReview(?string $modelConfidence, ?array $researchData): bool
     {
-        if (empty($researchData)) {
-            return false;
-        }
-
-        if (! empty($researchData['manual_research_needed'])) {
-            return true;
-        }
-
-        $idResult = $researchData['stage1_identification']['identification_results'] ?? [];
-        $confidence = strtolower((string) ($idResult['identification_confidence'] ?? ''));
-        $productIdentified = $idResult['product_identified'] ?? null;
-
-        if (in_array($confidence, ['low', 'none'], true)) {
-            return true;
-        }
-
-        if ($productIdentified === false) {
-            return true;
-        }
-
-        $warnings = $researchData['warnings'] ?? [];
-        if (in_array('no_relevant_images_found', $warnings, true)) {
-            return true;
-        }
-
-        return false;
+        return empty($researchData)
+            || ! empty($researchData['manual_research_needed'])
+            || ! in_array($modelConfidence, ['high', 'medium'], true)
+            || in_array('no_relevant_images_found', $researchData['warnings'] ?? [], true);
     }
 
     /**

@@ -346,10 +346,8 @@ class ProductIntakeQueueFactory extends Factory
                     ],
                     'sources_used' => ['barcode_validation', 'research', 'background_removal'],
                     'confidence_breakdown' => [
-                        'base_confidence' => 0.7,
-                        'completeness_boost' => 0.05,
-                        'supplier_boost' => 0.05,
-                        'final_confidence' => 0.8,
+                        'model_confidence' => 'medium',
+                        'field_completeness' => 1.0,
                     ],
                 ],
             ];

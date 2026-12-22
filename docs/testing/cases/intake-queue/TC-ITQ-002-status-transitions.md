@@ -80,17 +80,17 @@ $queueItem = ProductIntakeQueue::factory()->create([
 
 1. `ProductIntakeQueue` record with `ai_analysis_status = 'processing'`
 2. `ProcessQueueItem` job completes successfully
-3. Confidence score >= 0.8 and quality score >= 80
+3. Model confidence is high, at least 3 of 4 key fields are filled, and quality score >= 80
 
 **Test Steps:**
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | `ProcessQueueItem` completes all 8 processing steps | Research, scoring, and analysis complete |
-| 2 | `determineProcessingStatus()` evaluates confidence and quality scores | Status determined based on thresholds |
-| 3 | Assert `processing_status` set to `'ready_for_listing'` when confidence >= 0.8 and quality >= 80 | High confidence items are ready immediately |
+| 2 | `determineProcessingStatus()` evaluates model confidence, field completeness and quality | Status determined |
+| 3 | Assert `processing_status` set to `'ready_for_listing'` when model confidence is high, 3 of 4 fields are filled and quality >= 80 | High confidence items are ready immediately |
 | 4 | Assert `ai_analysis_status` set to `'complete'` | AI processing finished |
-| 5 | Assert `ai_confidence_score` set to calculated value | Confidence persisted as decimal |
+| 5 | Assert `ai_confidence_score` set to 0.90 | The model's level, stored as a number |
 | 6 | Assert `ai_completed_at` timestamp set | Processing end time recorded |
 | 7 | Assert `enriched_data` populated with research results, merged fields, shipping data | Full enrichment data stored |
 
@@ -115,24 +115,24 @@ $researchData = [
     'listing_optimization' => [
         'suggested_title' => 'Dell OptiPlex 7080 SFF Desktop Intel Core i7 16GB 512GB SSD',
     ],
+    'stage1_identification' => ['identification_results' => ['product_identified' => true, 'identification_confidence' => 'high']],
     'data_source' => 'comprehensive_ebay',
 ];
 ```
 
 **Postconditions:**
 
-- `processing_status` is one of: `ready_for_listing`, `needs_minor_review`, `needs_review`, `needs_major_review`
+- `processing_status` is one of: `ready_for_listing`, `needs_minor_review`, `needs_review`
 - `ai_analysis_status = 'complete'`
 - `enriched_data` fully populated
 - `ProductAiAnalysis` record created and linked via `ai_analysis_id`
 
 **Notes:**
 
-- The `determineProcessingStatus()` method uses these thresholds:
-  - confidence >= 0.8 AND quality >= 80: `ready_for_listing`
-  - confidence >= 0.6 AND quality >= 60: `needs_minor_review`
-  - confidence >= 0.4: `needs_review`
-  - below 0.4: `needs_major_review`
+- The `determineProcessingStatus()` rules:
+  - model confidence high, 3 of 4 fields filled, quality >= 80: `ready_for_listing`
+  - model confidence medium or high, quality >= 60: `needs_minor_review`
+  - otherwise, or when `requiresHumanReview()` is true: `needs_review`
 - The model scopes `ready()` and `validated()` check for `processing_status = 'ready'` and `'validated'` respectively, which differs from `ready_for_listing`
 
 ---
@@ -365,58 +365,47 @@ $processingItem = ProductIntakeQueue::factory()->create([
 | **Priority** | P1 |
 | **Type** | Feature |
 | **Platform** | Backend |
-| **Automated** | No |
-| **Test File** | `tests/Feature/IntakeQueue/StatusTransitionsTest.php` (needed) |
-| **Test Method** | `test_low_confidence_results_in_needs_review()` (needed) |
+| **Automated** | Yes |
+| **Test File** | `tests/Feature/IntakeQueue/ProcessQueueItemTest.php` |
+| **Test Method** | `test_status_follows_model_confidence_not_filled_fields()` |
 
 **Preconditions:**
 
 1. `ProductIntakeQueue` item being processed by `ProcessQueueItem`
-2. Research returns minimal data resulting in low confidence
+2. Stage 1 reports low or no confidence, or none at all
 
 **Test Steps:**
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | `ProcessQueueItem` completes with confidence score between 0.4 and 0.59 | Scoring calculates low confidence |
+| 1 | `ProcessQueueItem` completes with model confidence low, none or missing | Level read from Stage 1 |
 | 2 | `determineProcessingStatus()` evaluates scores | Status determined |
 | 3 | Assert `processing_status` set to `'needs_review'` | Manual review required |
-| 4 | Assert `ai_confidence_score` persisted at the low value | Score recorded for triage |
+| 4 | Assert `ai_confidence_score` is 0.40, 0.10 or null | Level recorded for triage |
 | 5 | Assert item visible via `scopeNeedsReview()` | Filterable on index page |
 
 **Test Data:**
 
 ```php
-// Mock orchestrator returning minimal research data
-$minimalResearch = [
-    'product_identity' => [
-        'brand' => 'Unknown',
-        // Missing model, category, pricing
-    ],
-    'product_details' => [
-        'description' => 'Electronic component.',
-    ],
-    'market_pricing' => [],
-    'listing_optimization' => [],
+// Every field filled, but Stage 1 was not sure
+$research = [
+    'product_identity' => ['brand' => 'NCR', 'model' => '7167'],
+    'product_details' => ['description' => 'POS terminal.'],
+    'market_pricing' => ['recommended_list_price' => 299.99],
+    'stage1_identification' => ['identification_results' => ['product_identified' => true, 'identification_confidence' => 'low']],
 ];
-// Results in base confidence ~0.5, quality score ~55
 ```
 
 **Postconditions:**
 
-- `processing_status = 'needs_review'` (confidence >= 0.4 but < 0.6, or quality < 60)
-- `processing_status = 'needs_major_review'` if confidence < 0.4
+- `processing_status = 'needs_review'`, however many fields are filled
 - Item requires manual enrichment before publishing
 - `scopeNeedsReview()` returns this item
 
 **Notes:**
 
-- The `determineProcessingStatus()` method thresholds:
-  - `needs_minor_review`: confidence >= 0.6 AND quality >= 60
-  - `needs_review`: confidence >= 0.4
-  - `needs_major_review`: confidence < 0.4
-- Low confidence can result from: missing brand, missing model, no pricing data, incomplete research
-- Confidence breakdown stored in `confidence_breakdown` field for transparency
+- Rules: see TC-ITQ-002-02
+- `confidence_breakdown` holds `model_confidence` and `field_completeness`
 
 ---
 

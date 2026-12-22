@@ -115,10 +115,9 @@ Products move through these states in the intake queue:
 pending
   |
   v
-in_progress --> processing --> ready_for_listing (confidence >= 80%)
-                            |-> needs_minor_review (60-80%)
-                            |-> needs_review (40-60%)
-                            |-> needs_major_review (<40%)
+in_progress --> processing --> ready_for_listing (model confidence high, fields filled, quality >= 80)
+                            |-> needs_minor_review (confidence medium or high, quality >= 60)
+                            |-> needs_review (everything else)
                             |-> failed --> pending (retry)
                             |
                             v

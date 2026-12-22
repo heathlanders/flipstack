@@ -130,7 +130,7 @@ const dataSources = computed(() => {
         sources.push({
             name: 'AI Product Research',
             type: 'research',
-            confidence: enrichedData.confidence_breakdown?.final_confidence || 'High',
+            confidence: identificationConfidence.value?.level || 'unknown',
             description: 'Comprehensive product identification and research',
             stage: 'complete'
         });
@@ -165,56 +165,19 @@ const dataSources = computed(() => {
     return sources;
 });
 
-// Confidence calculation from ACTUAL structure
+// The level the model reported. Older items have no model_confidence, so read it from the source.
 const identificationConfidence = computed(() => {
     const enrichedData = props.queueItem.enriched_data;
-    
     if (!enrichedData) return null;
-    
-    // Check confidence_breakdown
-    const confidenceBreakdown = enrichedData.confidence_breakdown;
-    if (confidenceBreakdown && confidenceBreakdown.final_confidence) {
-        const confidence = confidenceBreakdown.final_confidence;
-        
-        // Convert text confidence to percentage
-        if (typeof confidence === 'string') {
-            if (confidence.toLowerCase() === 'high') return calculateConfidenceDisplay(90);
-            if (confidence.toLowerCase() === 'medium') return calculateConfidenceDisplay(75);
-            if (confidence.toLowerCase() === 'low') return calculateConfidenceDisplay(50);
-        }
-        
-        // If it's a number
-        if (typeof confidence === 'number') {
-            return calculateConfidenceDisplay(confidence * 100);
-        }
-    }
-    
-    // Fallback to queue item confidence
-    const score = props.queueItem.ai_confidence_score;
-    if (score) {
-        return calculateConfidenceDisplay(score * 100);
-    }
-    
-    return calculateConfidenceDisplay(75); // Default medium confidence
-});
 
-const calculateConfidenceDisplay = (percentage) => {
-    let level = 'unknown';
-    let color = 'gray';
-    
-    if (percentage >= 80) {
-        level = 'high';
-        color = 'green';
-    } else if (percentage >= 60) {
-        level = 'medium'; 
-        color = 'yellow';
-    } else {
-        level = 'low';
-        color = 'red';
-    }
-    
-    return { percentage: Math.round(percentage), level, color };
-};
+    const level = String(
+        enrichedData.confidence_breakdown?.model_confidence
+        || identification.value?.identification_confidence
+        || 'unknown'
+    ).toLowerCase();
+
+    return { level, color: { high: 'green', medium: 'yellow', low: 'red', none: 'red' }[level] || 'gray' };
+});
 
 // Research summary for ACTUAL structure
 const researchSummary = computed(() => {
@@ -522,9 +485,9 @@ const manualOverride = () => {
                                     'text-yellow-600 dark:text-yellow-400': identificationConfidence.color === 'yellow',
                                     'text-red-600 dark:text-red-400': identificationConfidence.color === 'red'
                                 }"
-                                class="font-bold"
+                                class="font-bold uppercase"
                             >
-                                {{ identificationConfidence.percentage }}%
+                                {{ identificationConfidence.level }}
                             </span>
                         </div>
                         

@@ -531,8 +531,7 @@ The return value of `researchWithTwoStageProcess()` varies by strategy, but alwa
     "supplier_name": "Acme",
     "reliability_score": 90,
     "priority_supplier": true
-  },
-  "supplier_confidence_boost": "high"
+  }
 }
 ```
 
@@ -605,10 +604,8 @@ The `ProcessQueueItem` job wraps the orchestrator output and stores it in `Produ
   "sources_used": ["supplier_context", "research", "background_removal"],
   "warnings": [],
   "confidence_breakdown": {
-    "base_confidence": 0.7,
-    "completeness_boost": 0.05,
-    "supplier_boost": 0.05,
-    "final_confidence": 0.8
+    "model_confidence": "high",
+    "field_completeness": 1.0
   }
 }
 ```

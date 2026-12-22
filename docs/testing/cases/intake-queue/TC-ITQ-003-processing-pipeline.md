@@ -215,7 +215,7 @@ $mockResearchData = [
 
 ---
 
-### TC-ITQ-003-04: Confidence score calculated from data completeness
+### TC-ITQ-003-04: Model confidence and field completeness are stored separately
 
 | Field | Value |
 |-------|-------|
@@ -223,9 +223,9 @@ $mockResearchData = [
 | **Priority** | P1 |
 | **Type** | Feature |
 | **Platform** | Backend |
-| **Automated** | No |
-| **Test File** | `tests/Feature/IntakeQueue/ProcessQueueItemTest.php` (needed) |
-| **Test Method** | `test_confidence_score_reflects_data_completeness()` (needed) |
+| **Automated** | Yes |
+| **Test File** | `tests/Feature/IntakeQueue/ProcessQueueItemTest.php` |
+| **Test Method** | `test_status_follows_model_confidence_not_filled_fields()` |
 
 **Preconditions:**
 
@@ -238,54 +238,36 @@ $mockResearchData = [
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | `calculateEnhancedScoring()` invoked with research data | Scoring pipeline runs |
-| 2 | Base confidence: empty research -> 0.3 | Minimum confidence for no data |
-| 3 | Base confidence: brand present -> +0.1 (total 0.6) | Brand adds confidence |
-| 4 | Base confidence: brand + model present -> +0.1 (total 0.7) | Model adds confidence |
-| 5 | Base confidence: brand + model + pricing -> +0.1 (total 0.8) | Pricing adds confidence |
-| 6 | Base confidence: brand + model + pricing + description -> +0.1 (total 0.9, capped) | Description adds confidence, max 0.9 |
-| 7 | Completeness boost: completeness_score >= 60 adds up to 0.10 | Completeness factor applied |
-| 8 | Supplier boost: `reliability_boost` from supplier context added | Supplier reliability factored in |
-| 9 | Assert final confidence capped at 1.0 | `min(1.0, base + completeness + supplier)` |
-| 10 | Assert `confidence_breakdown` stored with `base_confidence`, `completeness_boost`, `supplier_boost`, `final_confidence` | Transparency in scoring |
+| 2 | Stage 1 level high / medium / low / none | `ai_confidence_score` 0.90 / 0.70 / 0.40 / 0.10 |
+| 3 | Stage 1 level missing or not a known level | `ai_confidence_score` null |
+| 4 | `product_identified` is false | Level is `none`, whatever the model claimed |
+| 5 | 2 of 4 key fields filled | `field_completeness` 0.5; the confidence does not change |
+| 6 | Supplier with a high `reliability_boost` | No effect on either value |
+| 7 | Assert `confidence_breakdown` keys | `model_confidence`, `field_completeness` |
 
 **Test Data:**
 
 ```php
-// Full data -> high confidence
-$fullResearchData = [
+$research = [
     'product_identity' => ['brand' => 'Cisco', 'model' => 'C2960X'],
     'product_details' => ['description' => 'Enterprise switch.'],
     'market_pricing' => ['recommended_list_price' => 449.99],
+    'stage1_identification' => ['identification_results' => ['product_identified' => true, 'identification_confidence' => 'medium']],
 ];
-// Expected: base 0.9 (0.5 + 0.1 brand + 0.1 model + 0.1 pricing + 0.1 description)
-
-// Minimal data -> low confidence
-$minimalResearchData = [
-    'product_identity' => [],
-    'product_details' => [],
-    'market_pricing' => [],
-];
-// Expected: base 0.5 (non-empty array but no fields)
-
-// Empty data -> minimum confidence
-// Expected: base 0.3
+// Expected: model_confidence medium, field_completeness 1.0, ai_confidence_score 0.70
 ```
 
 **Postconditions:**
 
-- `ai_confidence_score` persisted as a decimal value between 0.0 and 1.0
-- `confidence_breakdown` stored as JSON array with component scores
+- `ai_confidence_score` is one of 0.90, 0.70, 0.40, 0.10 or null
+- `confidence_breakdown` stored as JSON with both values
 - `quality_score` calculated via `ProductDataValidator::calculateQualityScore()` (0-100 scale)
 - `completeness_score` derived from `completeness_data` field
 - Quality score boosted by up to 20% based on completeness
 
 **Notes:**
 
-- Base confidence starts at 0.5 for non-empty research, 0.3 for empty
-- Each data point (brand, model, pricing, description) adds 0.1
-- Base confidence capped at 0.9 before boosts
-- Completeness boost formula: `(completeness_score - 60) / 400` when score >= 60, max 0.10
-- On scoring failure, defaults to confidence 0.5, quality 50
+- On a scoring failure the confidence is null and the item goes to `needs_review`
 
 ---
 

@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Traits\CreatesIntakeQueueItems;
 
@@ -217,7 +218,7 @@ class ProcessQueueItemTest extends TestCase
 
         $fresh = $queueItem->fresh();
         $this->assertEquals('ready_for_listing', $fresh->processing_status);
-        $this->assertTrue($fresh->ai_confidence_score >= 0.8);
+        $this->assertEquals(0.9, (float) $fresh->ai_confidence_score);
     }
 
     public function test_medium_confidence_results_in_needs_minor_review_status(): void
@@ -246,26 +247,101 @@ class ProcessQueueItemTest extends TestCase
         $this->assertContains($fresh->processing_status, ['needs_minor_review', 'needs_review']);
     }
 
-    public function test_low_confidence_results_in_needs_review_status(): void
+    /** Every field filled and top quality: only the model's own confidence differs. */
+    #[DataProvider('modelConfidenceLevels')]
+    public function test_status_follows_model_confidence_not_filled_fields(?string $level, ?float $score, string $status): void
     {
         $queueItem = $this->createPendingQueueItem();
-
-        // Mock minimal research data
-        $researchData = [
-            'product_identity' => [],
-            'product_details' => [],
-            'market_pricing' => [],
-            'listing_optimization' => [],
-            'data_source' => 'basic',
-        ];
+        $identification = ['product_identified' => true];
+        if ($level !== null) {
+            $identification['identification_confidence'] = $level;
+        }
 
         $this->executeJobWithMocks($queueItem, [
-            'researchData' => $researchData,
-            'qualityScore' => 40,
+            'researchData' => $this->generateMockResearchData([
+                'stage1_identification' => ['identification_results' => $identification],
+            ]),
+            'qualityScore' => 95,
+            'supplierContext' => ['reliability_boost' => 0.25, 'priority_boost' => true, 'supplier_name' => 'Best Supplier'],
         ]);
 
         $fresh = $queueItem->fresh();
-        $this->assertContains($fresh->processing_status, ['needs_review', 'needs_major_review']);
+        $this->assertSame($status, $fresh->processing_status);
+        $this->assertSame($score, $fresh->ai_confidence_score === null ? null : (float) $fresh->ai_confidence_score);
+        $this->assertEquals(['model_confidence' => $level === 'certain' ? null : $level, 'field_completeness' => 1.0], $fresh->confidence_breakdown);
+    }
+
+    public static function modelConfidenceLevels(): array
+    {
+        return [
+            'high' => ['high', 0.9, 'ready_for_listing'],
+            'medium' => ['medium', 0.7, 'needs_minor_review'],
+            'low' => ['low', 0.4, 'needs_review'],
+            'none' => ['none', 0.1, 'needs_review'],
+            'missing' => [null, null, 'needs_review'],
+            'not a known level' => ['certain', null, 'needs_review'],
+        ];
+    }
+
+    public function test_unidentified_product_has_no_confidence_whatever_the_model_claims(): void
+    {
+        $queueItem = $this->createPendingQueueItem();
+
+        $this->executeJobWithMocks($queueItem, [
+            'researchData' => $this->generateMockResearchData([
+                'stage1_identification' => ['identification_results' => ['product_identified' => false, 'identification_confidence' => 'high']],
+            ]),
+            'qualityScore' => 95,
+        ]);
+
+        $fresh = $queueItem->fresh();
+        $this->assertSame('needs_review', $fresh->processing_status);
+        $this->assertSame('none', $fresh->confidence_breakdown['model_confidence']);
+    }
+
+    public function test_high_confidence_with_missing_fields_is_not_ready_for_listing(): void
+    {
+        $queueItem = $this->createPendingQueueItem();
+
+        $this->executeJobWithMocks($queueItem, [
+            'researchData' => $this->generateMockResearchData([
+                'product_identity' => ['title' => 'NCR terminal', 'brand' => 'NCR', 'model' => null],
+                'market_pricing' => [],
+            ]),
+            'qualityScore' => 95,
+        ]);
+
+        $fresh = $queueItem->fresh();
+        $this->assertSame('needs_minor_review', $fresh->processing_status);
+        $this->assertEquals(['model_confidence' => 'high', 'field_completeness' => 0.5], $fresh->confidence_breakdown);
+    }
+
+    public function test_empty_research_needs_review_with_unknown_confidence(): void
+    {
+        $queueItem = $this->createPendingQueueItem();
+
+        $this->executeJobWithMocks($queueItem, ['researchData' => [], 'qualityScore' => 95]);
+
+        $fresh = $queueItem->fresh();
+        $this->assertSame('needs_review', $fresh->processing_status);
+        $this->assertNull($fresh->ai_confidence_score);
+    }
+
+    public function test_scoring_failure_does_not_invent_a_confidence(): void
+    {
+        $job = new class($this->createPendingQueueItem()) extends ProcessQueueItem
+        {
+            protected function modelConfidence(?array $researchData): ?string
+            {
+                throw new \RuntimeException('boom');
+            }
+        };
+
+        $scores = (new \ReflectionMethod(ProcessQueueItem::class, 'calculateEnhancedScoring'))
+            ->invoke($job, $this->generateMockResearchData(), new ProductDataValidator);
+
+        $this->assertNull($scores['confidence_score']);
+        $this->assertNull($scores['confidence_breakdown']);
     }
 
     public function test_manual_research_template_always_needs_review(): void
@@ -311,7 +387,7 @@ class ProcessQueueItemTest extends TestCase
         $this->executeJobWithMocks($queueItem);
 
         $fresh = $queueItem->fresh();
-        $this->assertArrayHasKey('confidence_breakdown', $fresh->enriched_data);
+        $this->assertSame(['model_confidence', 'field_completeness'], array_keys($fresh->enriched_data['confidence_breakdown']));
     }
 
     public function test_job_populates_sources_used(): void

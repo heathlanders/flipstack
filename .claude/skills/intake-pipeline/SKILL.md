@@ -47,10 +47,9 @@ See `docs/PRODUCT_LIFECYCLE_OVERVIEW.md` for the full hand-off map.
 ## Status State Machine
 
 ```
-pending -> in_progress -> processing -> ready_for_listing (>=80%) -> completed -> listed_on_ebay
-                                     |-> needs_minor_review (60-80%)
-                                     |-> needs_review (40-60%)
-                                     |-> needs_major_review (<40%)
+pending -> in_progress -> processing -> ready_for_listing -> completed -> listed_on_ebay
+                                     |-> needs_minor_review
+                                     |-> needs_review
                                      |-> failed -> pending (retry)
 
 completed -> listed_on_ebay | listing_failed | archived
@@ -88,17 +87,32 @@ listing_failed -> already_exists (conflict, manual resolution)
 
 The model has no search tool: `ModelOutput::withoutSources()` drops any listings, prices, images or links it writes. Market data comes only from eBay API results.
 
-## Scoring Formula
+## Confidence Gate
 
 ```
-base_confidence = 0.5 + (brand ? 0.1 : 0) + (model ? 0.1 : 0) + (pricing ? 0.1 : 0) + (description ? 0.1 : 0)
-completeness_boost = (completeness_score - 60) / 400  // max 0.10 at 100%
-final_confidence = min(1.0, base_confidence + completeness_boost + supplier_reliability_boost)
+model_confidence   = high | medium | low | none | null
+                     // Stage 1's own level.
+                     // "none" when no product was identified; null when no valid level was given.
+field_completeness = filled(brand, model, list price, description) / 4
+                     // says nothing about whether the values are right
+ai_confidence_score = high 0.90, medium 0.70, low 0.40, none 0.10, null null
 ```
 
-Status determination: >=0.8 && quality>=80 -> ready_for_listing; >=0.6 && quality>=60 -> needs_minor_review; >=0.4 -> needs_review; else needs_major_review.
+Status (`determineProcessingStatus`):
 
-**Review guardrail** (`requiresHumanReview`): regardless of score, status is capped at `needs_review` when the manual-research template was used, Stage 1 identification confidence is low/none, the product was not identified, or `no_relevant_images_found` was warned. A hallucinated/unverified item never auto-passes to `ready_for_listing`.
+```php
+if ($quality < 60 || requiresHumanReview($modelConfidence, $researchData)) return 'needs_review';
+if ($modelConfidence === 'high' && $fieldCompleteness >= 0.75 && $quality >= 80) return 'ready_for_listing';
+return 'needs_minor_review';
+
+// requiresHumanReview() is true when any of these holds:
+//   - there was no research result
+//   - the manual-research template was used
+//   - model confidence is low, none or missing
+//   - warnings contains 'no_relevant_images_found'
+```
+
+The two values are never combined, and supplier reliability does not affect them. Items scored before this change keep their old number and breakdown until they are reprocessed. The job no longer sets `needs_major_review`; old items may still have it.
 
 ## enriched_data JSON Structure (top-level keys)
 

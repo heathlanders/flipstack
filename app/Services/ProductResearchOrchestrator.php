@@ -594,10 +594,6 @@ class ProductResearchOrchestrator
             'priority_supplier' => $supplierContext['priority_boost'] ?? false,
         ];
 
-        if (($supplierContext['reliability_score'] ?? 0) >= 80) {
-            $data['supplier_confidence_boost'] = 'high';
-        }
-
         return $data;
     }
 
@@ -605,15 +601,6 @@ class ProductResearchOrchestrator
     {
         $data['product_details']['completeness_data'] = $completenessData;
         $data['product_details']['completeness_score'] = $completenessData['completeness_score'] ?? 0;
-
-        $completenessScore = $completenessData['completeness_score'] ?? 0;
-        if ($completenessScore < 60) {
-            $data['confidence_impact'] = 'negative';
-            $data['confidence_notes'] = 'Incomplete product - may affect listing quality';
-        } elseif ($completenessScore >= 90) {
-            $data['confidence_impact'] = 'positive';
-            $data['confidence_notes'] = 'Complete product - excellent for listing';
-        }
 
         return $data;
     }

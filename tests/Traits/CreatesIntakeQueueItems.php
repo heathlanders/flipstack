@@ -365,10 +365,8 @@ trait CreatesIntakeQueueItems
             ],
             'sources_used' => ['research', 'barcode_validation'],
             'confidence_breakdown' => [
-                'base_confidence' => 0.7,
-                'completeness_boost' => 0.05,
-                'supplier_boost' => 0.05,
-                'final_confidence' => 0.8,
+                'model_confidence' => 'medium',
+                'field_completeness' => 1.0,
             ],
         ], $overrides);
     }
@@ -402,6 +400,9 @@ trait CreatesIntakeQueueItems
                 'suggested_title' => 'Test Product - Great Condition',
                 'primary_keywords' => ['test', 'product'],
                 'bullet_points' => ['Bullet 1', 'Bullet 2'],
+            ],
+            'stage1_identification' => [
+                'identification_results' => ['product_identified' => true, 'identification_confidence' => 'high'],
             ],
             'data_source' => 'enhanced_research',
             'search_method' => 'comprehensive_ebay',

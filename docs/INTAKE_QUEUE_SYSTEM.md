@@ -147,10 +147,10 @@ The queue item progresses through the following states:
 | `pending` | Initial state, awaiting processing | `in_progress`, `blocked_sku_prefix` |
 | `in_progress` | User has opened the item | `processing` |
 | `processing` | Job is actively processing | `ready_for_listing`, `needs_*_review`, `failed` |
-| `ready_for_listing` | High confidence (>=80%), ready to list | `completed`, `listed_on_ebay`, `listing_failed` |
-| `needs_minor_review` | Medium confidence (60-80%) | `completed` |
-| `needs_review` | Low-medium confidence (40-60%) | `completed` |
-| `needs_major_review` | Very low confidence (<40%) | `completed` |
+| `ready_for_listing` | Model confidence high, 3 of 4 key fields filled, quality >= 80 | `completed`, `listed_on_ebay`, `listing_failed` |
+| `needs_minor_review` | Model confidence medium or high, quality >= 60, but not ready | `completed` |
+| `needs_review` | Model confidence low, none or missing, quality < 60, or unverified | `completed` |
+| `needs_major_review` | No longer set; old items only | `completed` |
 | `failed` | Processing error | `pending` (via retry) |
 | `completed` | Product created, not yet listed | `archived`, `listed_on_ebay` |
 | `listed_on_ebay` | Successfully listed on eBay | `archived` |
@@ -206,16 +206,21 @@ $processedPhotos = $this->processPhotos($bgRemoval, $warnings, $sourcesUsed);
 
 ### Step 6: Enhanced Confidence & Quality Scoring
 ```php
-$scoringResults = $this->calculateEnhancedScoring($researchData, $supplierContext, $validator);
+$scoringResults = $this->calculateEnhancedScoring($researchData, $validator);
 // Returns: confidence_score, confidence_breakdown, quality_score, completeness_score
 ```
 
-**Scoring Formula:**
+**Scoring:**
 ```
-base_confidence = 0.5 + (brand ? 0.1 : 0) + (model ? 0.1 : 0) + (pricing ? 0.1 : 0) + (description ? 0.1 : 0)
-completeness_boost = (completeness_score - 60) / 400  // max 0.10 at 100%
-final_confidence = min(1.0, base_confidence + completeness_boost + supplier_reliability_boost)
+model_confidence   = high | medium | low | none | null
+                     // Stage 1's own level.
+                     // "none" when no product was identified; null when no valid level was given.
+field_completeness = filled(brand, model, list price, description) / 4
+                     // says nothing about whether the values are right
+ai_confidence_score = high 0.90, medium 0.70, low 0.40, none 0.10, null null
 ```
+
+The two values are never combined, and supplier reliability does not affect them. Items scored before this change keep their old number and breakdown until they are reprocessed. The job no longer sets `needs_major_review`; old items may still have it.
 
 ### Step 7: AI Analysis Record Creation
 ```php
@@ -231,19 +236,15 @@ $this->updateQueueItemWithResults(...);
 
 **Status Determination:** `determineProcessingStatus($scoringResults, $researchData)`
 ```php
-// Base mapping by score:
-if ($confidence >= 0.8 && $quality >= 80) $status = 'ready_for_listing';
-elseif ($confidence >= 0.6 && $quality >= 60) $status = 'needs_minor_review';
-elseif ($confidence >= 0.4) $status = 'needs_review';
-else $status = 'needs_major_review';
+if ($quality < 60 || requiresHumanReview($modelConfidence, $researchData)) return 'needs_review';
+if ($modelConfidence === 'high' && $fieldCompleteness >= 0.75 && $quality >= 80) return 'ready_for_listing';
+return 'needs_minor_review';
 
-// Guardrail: cap at needs_review when the result is unverified, so a hallucinated
-// item never auto-passes. requiresHumanReview($researchData) is true when:
-//   - Stage 1 identification_confidence is low/none, OR
-//   - product_identified === false, OR
+// requiresHumanReview() is true when any of these holds:
+//   - there was no research result
+//   - the manual-research template was used
+//   - model confidence is low, none or missing
 //   - warnings contains 'no_relevant_images_found'
-if (in ['ready_for_listing','needs_minor_review'] && requiresHumanReview($researchData))
-    $status = 'needs_review';
 ```
 
 ---
@@ -323,10 +324,8 @@ The `enriched_data` JSON column contains:
   "sources_used": ["barcode_validation", "research", "background_removal"],
   "warnings": [],
   "confidence_breakdown": {
-    "base_confidence": 0.7,
-    "completeness_boost": 0.05,
-    "supplier_boost": 0.05,
-    "final_confidence": 0.8
+    "model_confidence": "high",
+    "field_completeness": 1.0
   }
 }
 ```

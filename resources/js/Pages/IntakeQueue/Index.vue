@@ -320,11 +320,11 @@ const highConfidenceCount = computed(() => {
                                 </td>
                                 <td class="px-6 py-4">
                                     <span
-                                        v-if="item.confidence_score"
+                                        v-if="!['pending', 'processing'].includes(item.ai_analysis_status)"
                                         :class="confidenceBadgeClass(item.confidence_level)"
-                                        class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full"
+                                        class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full capitalize"
                                     >
-                                        {{ Math.round(item.confidence_score * 100) }}%
+                                        {{ item.confidence_level }}
                                     </span>
                                     <span v-else class="text-gray-400 text-sm">Processing...</span>
                                 </td>
