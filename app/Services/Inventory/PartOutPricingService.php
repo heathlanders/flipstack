@@ -4,7 +4,6 @@ namespace App\Services\Inventory;
 
 use App\Models\Integration\IntegrationCredential;
 use App\Services\EbayBrowseService;
-use App\Services\EbaySoldListingsService;
 use Illuminate\Support\Facades\Log;
 
 class PartOutPricingService
@@ -29,15 +28,14 @@ class PartOutPricingService
     }
 
     /**
-     * Get market value for a single component from eBay active and sold listings.
+     * Get market value for a single component from active eBay listings.
+     * These are asking prices: eBay has no sold-price API this app can use.
      */
     public function getComponentMarketValue(string $name, ?string $partNumber, int $organizationId): array
     {
         $default = [
-            'median_sold' => 0.0,
             'median_active' => 0.0,
             'price_range' => 'N/A',
-            'num_sold' => 0,
             'num_active' => 0,
             'last_updated' => now(),
         ];
@@ -65,9 +63,6 @@ class PartOutPricingService
             /** @var EbayBrowseService $browseService */
             $browseService = app(EbayBrowseService::class);
 
-            /** @var EbaySoldListingsService $soldService */
-            $soldService = app(EbaySoldListingsService::class)->forOrganization((int) $organizationId);
-
             // Fetch active listings
             $activePrices = [];
             if ($browseService->isAvailable()) {
@@ -81,32 +76,15 @@ class PartOutPricingService
                 }
             }
 
-            // Fetch sold listings
-            $soldPrices = [];
-            if ($soldService->isAvailable()) {
-                $soldListings = $soldService->search($identifiers);
-
-                foreach ($soldListings as $listing) {
-                    $price = (float) ($listing['price'] ?? 0);
-                    if ($price > 0) {
-                        $soldPrices[] = $price;
-                    }
-                }
-            }
-
-            $medianSold = $this->calculateMedian($soldPrices);
             $medianActive = $this->calculateMedian($activePrices);
 
-            $allPrices = array_merge($soldPrices, $activePrices);
-            $priceRange = ! empty($allPrices)
-                ? '$'.number_format(min($allPrices), 2).' - $'.number_format(max($allPrices), 2)
+            $priceRange = ! empty($activePrices)
+                ? '$'.number_format(min($activePrices), 2).' - $'.number_format(max($activePrices), 2)
                 : 'N/A';
 
             return [
-                'median_sold' => $medianSold,
                 'median_active' => $medianActive,
                 'price_range' => $priceRange,
-                'num_sold' => count($soldPrices),
                 'num_active' => count($activePrices),
                 'last_updated' => now(),
             ];

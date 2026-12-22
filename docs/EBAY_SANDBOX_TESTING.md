@@ -56,7 +56,6 @@ eBay requires HTTPS endpoints for ECN. Sandbox uses a separate destination regis
 
 ## What does NOT work on sandbox
 
-- **Finding API** (`svcs.ebay.com`) — no sandbox endpoint exists at all. `EbayFindingService` short-circuits and returns empty when `isSandbox()` is true. Research / market-pricing flows that depend on Finding will produce no comps on develop.
 - **Browse API** — sandbox returns stub/seeded data only. UPC lookup (`UpcLookupService`) and `EbayBrowseService` will run but results are unreliable for product research. Logged as warning each call.
 - **Marketing API / Promoted Listings** — not available in sandbox. `EbayPromotedListingsService::syncStats()` is currently a stub anyway, so no behavior change.
 - **Marketplace Insights API** — sandbox not supported.

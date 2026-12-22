@@ -24,7 +24,7 @@ eBay marketplace integration: OAuth connection, listing creation/sync, inventory
 
 ### 1.3 Out of Scope
 
-- eBay Browse/Finding API (used for product research, not listing management)
+- eBay Browse API (used for product research, not listing management)
 - eBay Seller Hub UI
 - eBay sandbox environment setup
 

@@ -32,7 +32,6 @@ class ProductResearchOrchestrator
 {
     public function __construct(
         protected EbayBrowseService $ebayBrowse,
-        protected EbaySoldListingsService $ebaySold,
         protected ProductIdentificationService $identification,
         protected GeminiProductResearch $research,
         protected ProductDataValidator $validator
@@ -43,7 +42,6 @@ class ProductResearchOrchestrator
      */
     public function researchWithTwoStageProcess(ProductIntakeQueue $item, array $options = []): array
     {
-        $this->ebaySold->forOrganization($item->organization_id);
         $this->identification->forOrganization($item->organization_id);
         $this->research->forOrganization($item->organization_id);
 

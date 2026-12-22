@@ -37,7 +37,6 @@ The orchestrator is called by the `ProcessQueueItem` job as **Step 4** of the 8-
 | `app/Services/ProductIdentificationService.php` | Stage 1 -- AI product identification via Gemini |
 | `app/Services/GeminiProductResearch.php` | Stage 2 -- AI research and eBay data enrichment |
 | `app/Services/EbayBrowseService.php` | Active eBay listings via Browse API (OAuth 2.0) |
-| `app/Services/EbaySoldListingsService.php` | Historical sold listings via Finding API (AppID) |
 | `app/Services/ProductDataValidator.php` | Quality scoring and field validation |
 | `app/Services/EbayRateLimiter.php` | Token-bucket rate limiting for eBay APIs |
 | `app/Services/EbayConfigService.php` | eBay environment and credential config |
@@ -74,15 +73,15 @@ The orchestrator is called by the `ProcessQueueItem` job as **Step 4** of the 8-
                   |             +------+--------+-------+------+
                   |                    |        |       |
                   v                   v        v       v
-          Expert category      +-------+ +--------+ +----------+
-          prompts (29          | eBay  | | eBay   | | Gemini   |
-          categories)          |Browse | | Sold   | | Product  |
-                               |Service| |Listings| | Research |
-                               +---+---+ +---+----+ +----+-----+
+          Expert category      +-------+          +----------+
+          prompts (29          | eBay  |          | Gemini   |
+          categories)          |Browse |          | Product  |
+                               |Service|          | Research |
+                               +---+---+          +----+-----+
                                    |         |           |
                                    v         v           v
-                              Browse API  Finding API  Gemini 2.5
-                              (OAuth)     (AppID)      Flash
+                              Browse API               Gemini 2.5
+                              (OAuth)                  Flash
                                    |         |         (temp 0.1)
                                    +----+----+
                                         |
@@ -225,7 +224,7 @@ The orchestrator exposes three public methods that all route to the same two-sta
 
 ### Stage 2: Strategy Selection & Research
 
-**Service:** `ProductResearchOrchestrator` (orchestrates), `GeminiProductResearch` (executes AI calls), `EbayBrowseService` / `EbaySoldListingsService` (market data)
+**Service:** `ProductResearchOrchestrator` (orchestrates), `GeminiProductResearch` (executes AI calls), `EbayBrowseService` (market data)
 
 After Stage 1 completes (already grounded by the pre-Stage-1 market evidence), the orchestrator:
 
@@ -343,36 +342,9 @@ listings. Removed 2026-06.
 }
 ```
 
-### EbaySoldListingsService
+### Sold prices
 
-**API:** eBay Finding API v1 (`findCompletedItems` operation)
-**Auth:** AppID (no OAuth required) -- the item organization's `IntegrationCredential` where `platform=ebay`, `environment=production`
-**Credentials source:** `decrypted_client_id` from `IntegrationCredential`
-
-| Aspect | Detail |
-|--------|--------|
-| Result cache | `ebay_sold_smart_{md5(query)}`, TTL 6 hours |
-| Max results | 100 per search |
-| Filter | `SoldItemsOnly=true`, sorted by `EndTimeSoonest` |
-| Rate limiting | Via `EbayRateLimiter`, max 3 retry attempts |
-
-**Sold Listing Schema:**
-```json
-{
-  "item_id": "123456789",
-  "title": "NCR 7703 POS Terminal",
-  "price": 285.00,
-  "currency": "USD",
-  "condition": "Used",
-  "sold_date": "2026-01-15T00:00:00Z",
-  "shipping": 12.00,
-  "total_price": 297.00,
-  "link": "https://www.ebay.com/itm/123456789",
-  "image": "https://thumbs.ebaystatic.com/...",
-  "seller": "seller_username",
-  "feedback": 3500
-}
-```
+There is no sold-price source in this pipeline. eBay retired the Finding API (`findCompletedItems`), and the code that called it is gone. Suggested prices are the median of active asking prices. The only sold data is what a person captures with the browser extension, stored under `market_pricing.ebay_sold_listings` for the reviewer to read. It is not passed to the Stage 2 prompt.
 
 ### GeminiProductResearch
 
@@ -614,14 +586,13 @@ The `ProcessQueueItem` job wraps the orchestrator output and stores it in `Produ
 
 ## Caching Strategy
 
-Four independent cache layers prevent redundant API calls:
+Three independent cache layers prevent redundant API calls:
 
 | Service | Cache Key Pattern | TTL | Store |
 |---------|------------------|-----|-------|
 | `ProductIdentificationService` | `expert_identification_{md5(id+updated_at+category+product_category+evidence_titles)}` | 24 hours | Default (Redis) |
 | `EbayBrowseService` (token) | `ebay_oauth_token` | 110 minutes | Default (Redis) |
 | `EbayBrowseService` (results) | `ebay_browse_smart_{md5(query)}` | 6 hours | Default (Redis) |
-| `EbaySoldListingsService` | `ebay_sold_smart_{md5(query)}` | 6 hours | Default (Redis) |
 
 **Cache invalidation:** Caches expire naturally via TTL. The Stage 1 cache key includes `updated_at`, so editing a queue item invalidates its identification cache. Re-research via the UI clears stale data before re-dispatching.
 
@@ -677,7 +648,6 @@ The system is designed to produce results even when individual services fail:
    - `ProductIdentificationService::isAvailable()` -- has Gemini API key
    - `GeminiProductResearch::isAvailable()` -- has Gemini API key
    - `EbayBrowseService::isAvailable()` -- has client ID and secret
-   - `EbaySoldListingsService::isAvailable()` -- has app ID
 
 ### Constructor Safety
 
@@ -729,7 +699,7 @@ The validator is wrapped in try-catch within `finalizeResults()`. If validation 
 
 | Platform | Environment | Fields Used |
 |----------|------------|-------------|
-| `ebay` | `production` | `decrypted_client_id` (AppID for Finding API) |
+| `ebay` | `production` | `decrypted_client_id` |
 | `gemini` | `production` | `decrypted_client_secret` (API key) |
 
 ### config/services.php eBay Settings

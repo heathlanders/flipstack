@@ -52,7 +52,7 @@ The staging site `develop.flipstack.app` is wired to **fake** versions of eBay, 
 
 ### Sandbox limitations you will see (these are NOT bugs)
 
-- **eBay search returns nothing.** eBay's sandbox does not support the Finding API. Any search-based feature will look empty.
+- **eBay search returns little or nothing.** eBay's sandbox Browse API only has stub data. Any search-based feature will look empty.
 - **eBay Browse / UPC lookup is stubbed.** When you scan a barcode or look up a product by UPC, the sandbox returns minimal or stub data. Real lookups happen in production only.
 - **eBay Promoted Listings stats are stubbed.** The Promoted Listings dashboard will show zeros or placeholder data. The Marketing API is not exposed in eBay's sandbox.
 - **Sandbox seller starts empty.** Sandbox eBay accounts have no fulfillment policies, no payment policies, and no merchant location until someone seeds them. If listing publish fails with "policy missing," that is a setup gap, not a code bug — flag the QA Lead.
@@ -629,7 +629,7 @@ When something doesn't work, ask yourself **was this caused by the sandbox or by
 
 | Symptom | Bug or sandbox? | What to do |
 |---|---|---|
-| eBay search returns no results | **Sandbox.** Finding API is not in eBay sandbox. | Skip / note in test, do not file. |
+| eBay search returns no results | **Sandbox.** The sandbox Browse API only has stub data. | Skip / note in test, do not file. |
 | UPC barcode lookup returns stub data | **Sandbox.** Browse + UpcLookup are stubbed. | Skip / note. |
 | Promoted Listings dashboard shows zeros | **Sandbox.** Marketing API is stubbed. | Skip / note. |
 | eBay listing publish fails: "missing fulfillment policy" | **Setup gap.** Sandbox seller wasn't seeded with policies. | Tell QA Lead. |

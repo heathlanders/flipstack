@@ -18,7 +18,6 @@ user-invocable: false
 | Stage 1 (ID) | `app/Services/ProductIdentificationService.php` |
 | Stage 2 (Research) | `app/Services/GeminiProductResearch.php` |
 | eBay Browse | `app/Services/EbayBrowseService.php` |
-| eBay Sold | `app/Services/EbaySoldListingsService.php` |
 | Validator | `app/Services/ProductDataValidator.php` |
 | Rate Limiter | `app/Services/EbayRateLimiter.php` |
 | Category Service | `app/Services/EbayCategoryService.php` |
@@ -155,7 +154,6 @@ also created with `metadata.original_url` + `bg_removed` so the hub can revert/r
 | ProductIdentificationService | `expert_identification_{md5(...)}` | 24h |
 | EbayBrowseService (token) | `ebay_oauth_token` | 110min |
 | EbayBrowseService (results) | `ebay_browse_smart_{md5(query)}` | 6h |
-| EbaySoldListingsService | `ebay_sold_smart_{md5(query)}` | 6h |
 
 ## Error Classification (CreateEbayListingJob)
 

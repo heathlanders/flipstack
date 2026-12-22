@@ -7,7 +7,6 @@ use App\Models\Organization\Organization;
 use App\Services\AI\PromptService;
 use App\Services\EbayBrowseService;
 use App\Services\EbaySearchResult;
-use App\Services\EbaySoldListingsService;
 use App\Services\GeminiProductResearch;
 use App\Services\ProductIdentificationService;
 use App\Services\ProductResearchOrchestrator;
@@ -52,7 +51,6 @@ class PerOrgCredentialTest extends TestCase
         return [
             'identification' => [ProductIdentificationService::class, 'gemini'],
             'research' => [GeminiProductResearch::class, 'gemini'],
-            'sold listings' => [EbaySoldListingsService::class, 'ebay'],
         ];
     }
 

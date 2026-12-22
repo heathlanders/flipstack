@@ -21,7 +21,6 @@ user-invocable: true
 | Rate Limiter | `app/Services/EbayRateLimiter.php` |
 | API Exception | `app/Services/EbayApiException.php` |
 | Browse Service | `app/Services/EbayBrowseService.php` |
-| Sold Listings | `app/Services/EbaySoldListingsService.php` |
 | Store Import | `app/Services/EbayStoreImportService.php` |
 | Scheduled Tasks | `app/Jobs/Ebay/ProcessEbayScheduledTasks.php` |
 | Update Inventory | `app/Jobs/Ebay/UpdateEbayInventory.php` |
@@ -408,7 +407,6 @@ docker exec ecommerce_app php artisan tinker --execute="\$svc=app(App\Services\E
 `EbayConfigService::isSandbox()` is true whenever `APP_ENV !== 'production'` (override `EBAY_USE_SANDBOX`). All eBay API calls MUST go through `EbayConfigService::getApiBaseUrl()` / `getOAuthTokenUrl()` — no hardcoded `api.ebay.com`. `IntegrationCredential.environment` is matched per-env when looking up creds.
 
 **Sandbox limits (eBay-side):**
-- **Finding API**: no sandbox endpoint. `EbayFindingService::search()` short-circuits + warns.
 - **Browse API**: returns stub data. UPC lookup unreliable on develop. Logs warning.
 - **Marketing API / Promoted Listings**: not in sandbox.
 - Sandbox seller policies + merchant location must be re-created from scratch.

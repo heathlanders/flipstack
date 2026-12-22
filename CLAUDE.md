@@ -106,7 +106,7 @@ Models and Controllers are organized into domain-specific subfolders:
 
 ### Services Layer (`app/Services/`)
 Business logic is extracted into services:
-- `Ebay/` - eBay API integration (OAuth, Browse, Finding, Inventory, Sell, Promoted Listings)
+- `Ebay/` - eBay API integration (OAuth, Browse, Inventory, Sell, Promoted Listings)
 - `Fulfillment/` - Order sync, shipping, returns, fulfillment routing, shipping rules engine
 - `Procurement/` - Purchase orders, receiving
 - `Customer/` - Customer matching, CRM

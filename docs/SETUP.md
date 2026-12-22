@@ -667,7 +667,7 @@ database/
 ### Service Layer Pattern
 
 Business logic is extracted into services under `app/Services/`:
-- **eBay Services** -- OAuth, Browse, Finding, Inventory, Sell API integration
+- **eBay Services** -- OAuth, Browse, Inventory, Sell API integration
 - **ProductIdentificationService** -- Barcode/UPC lookup
 - **GeminiProductResearch** -- AI product data enrichment
 - **NotificationService** -- Multi-channel notification handling

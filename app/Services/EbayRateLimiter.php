@@ -10,12 +10,9 @@ use Illuminate\Support\Facades\Redis;
  *
  * Coordinates rate limiting across:
  * - EbayBrowseService
- * - EbayFindingService
- * - EbaySoldListingsService
  * - EbayOAuthService
  *
  * eBay Rate Limits:
- * - Finding API: 5,000 calls/day
  * - Browse API: 5,000 calls/day (OAuth)
  * - Per second: ~5 calls/second recommended
  */

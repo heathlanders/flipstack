@@ -128,7 +128,6 @@ After steps 1–4 are done, on `develop.flipstack.app`:
 
 ## Known sandbox limitations to expect (not bugs)
 
-- `EbayFindingService` returns empty — no eBay sandbox endpoint for Finding API. Logged warning each call.
 - `EbayBrowseService` + `UpcLookupService` return stub/limited data. UPC lookup unreliable on develop. Logged warning each call.
 - `EbayPromotedListingsService` is stubbed regardless — Marketing API not in sandbox.
 
