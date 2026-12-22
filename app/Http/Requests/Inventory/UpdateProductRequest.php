@@ -21,7 +21,7 @@ class UpdateProductRequest extends FormRequest
     public function rules(): array
     {
         $organizationId = $this->user()->organization_id;
-        $productId = $this->route('product')->id;
+        $productId = $this->route('product')?->id;
         $inOrg = fn (string $table) => Rule::exists($table, 'id')->where('organization_id', $organizationId);
         $uniqueInOrg = fn (string $column) => Rule::unique('products', $column)
             ->where('organization_id', $organizationId)

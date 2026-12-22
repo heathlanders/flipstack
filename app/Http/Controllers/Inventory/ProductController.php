@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\BulkProductRequest;
 use App\Http\Requests\Inventory\FilterPresetRequest;
 use App\Http\Requests\Inventory\ProductFilterRequest;
+use App\Http\Requests\Inventory\StoreProductRequest;
 use App\Http\Requests\Inventory\UpdateProductRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Catalog\Brand;
@@ -22,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -613,7 +615,7 @@ class ProductController extends Controller
     /**
      * Store a newly created product.
      */
-    public function store(Request $request)
+    public function store(StoreProductRequest $request)
     {
         $user = Auth::user();
 
@@ -621,7 +623,7 @@ class ProductController extends Controller
             abort(403, 'You do not have permission to create products.');
         }
 
-        $product = $this->productService->create($request->all(), $user);
+        $product = $this->productService->create($request->validated(), $user);
 
         return redirect()
             ->route('inventory.products.show', $product)
@@ -981,7 +983,7 @@ class ProductController extends Controller
     /**
      * API: Create product and return JSON.
      */
-    public function apiStore(Request $request): JsonResponse
+    public function apiStore(StoreProductRequest $request): JsonResponse
     {
         $user = Auth::user();
 
@@ -990,7 +992,7 @@ class ProductController extends Controller
         }
 
         try {
-            $product = $this->productService->create($request->all(), $user);
+            $product = $this->productService->create($request->validated(), $user);
 
             return response()->json([
                 'success' => true,
@@ -1124,9 +1126,12 @@ class ProductController extends Controller
             'errors' => [],
         ];
 
+        // Each row gets the same allow-list and org-scoped rules as a single create
+        $rowRules = (new StoreProductRequest)->setUserResolver(fn () => $user)->rules();
+
         foreach ($request->input('products') as $index => $productData) {
             try {
-                $this->productService->create($productData, $user);
+                $this->productService->create(Validator::make((array) $productData, $rowRules)->validate(), $user);
                 $results['created']++;
             } catch (\Exception $e) {
                 $results['failed']++;
