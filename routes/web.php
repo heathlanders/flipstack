@@ -475,7 +475,6 @@ Route::middleware([
         Route::post('/', [App\Http\Controllers\Product\IntakeQueueController::class, 'store'])->name('store');
         Route::patch('/{queueItem}', [App\Http\Controllers\Product\IntakeQueueController::class, 'update'])->name('update');
         Route::post('/{queueItem}/complete', [App\Http\Controllers\Product\IntakeQueueController::class, 'complete'])->name('complete');
-        Route::post('/bulk-approve', [App\Http\Controllers\Product\IntakeQueueController::class, 'bulkApprove'])->name('bulk-approve');
         Route::post('/{queueItem}/save-draft', [App\Http\Controllers\Product\IntakeQueueController::class, 'saveDraft'])->name('save-draft');
         Route::post('/{queueItem}/publish', [App\Http\Controllers\Product\IntakeQueueController::class, 'publish'])->name('publish');
         Route::post('/{queueItem}/retry', [App\Http\Controllers\Product\IntakeQueueController::class, 'retry'])->name('retry');

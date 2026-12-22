@@ -80,20 +80,6 @@ const toggleAllItems = () => {
     }
 };
 
-const bulkApprove = () => {
-    if (!confirm(`Approve ${selectedItems.value.length} high-confidence items?`)) {
-        return;
-    }
-
-    router.post(route('intake-queue.bulk-approve'), {
-        item_ids: selectedItems.value,
-    }, {
-        onSuccess: () => {
-            selectedItems.value = [];
-        },
-    });
-};
-
 const highConfidenceCount = computed(() => {
     return props.items.data.filter(item => item.confidence_level === 'high').length;
 });
@@ -204,15 +190,6 @@ const highConfidenceCount = computed(() => {
                                 </svg>
                                 Add Product
                             </Link>
-                        </div>
-                        <!-- Bulk Actions -->
-                        <div v-if="selectedItems.length > 0">
-                            <button
-                                @click="bulkApprove"
-                                class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md"
-                            >
-                                Bulk Approve ({{ selectedItems.length }})
-                            </button>
                         </div>
                     </div>
                 </div>

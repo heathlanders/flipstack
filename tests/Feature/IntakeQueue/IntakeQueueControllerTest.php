@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AssertsAudits;
 use Tests\TestCase;
@@ -378,9 +379,21 @@ class IntakeQueueControllerTest extends TestCase
     /**
      * Note: Bulk approve has a 500 error that needs investigation.
      */
-    public function test_bulk_approve_processes_high_confidence_items(): void
+    public function test_bulk_approve_is_disabled(): void
     {
-        $this->markTestSkipped('Bulk approve has server error - needs investigation.');
+        // No unattended product creation: a person reviews each item.
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->assertFalse(Route::has('intake-queue.bulk-approve'));
+
+        $high = $this->createHighConfidenceQueueItem();
+        $before = Product::count();
+
+        $response = $this->actingAs($this->testUser)
+            ->post('/intake-queue/bulk-approve', ['item_ids' => [$high->id]]);
+
+        $this->assertContains($response->status(), [404, 405]);
+        $this->assertSame($before, Product::count());
+        $this->assertNull($high->fresh()->product_id);
     }
 
     // =============================================

@@ -348,7 +348,6 @@ The `enriched_data` JSON column contains:
 | POST | `/intake-queue/{id}/publish` | `publish` | Publish listing |
 | POST | `/intake-queue/{id}/retry` | `retry` | Retry failed item |
 | POST | `/intake-queue/{id}/reresearch` | `reresearch` | Re-run with corrections |
-| POST | `/intake-queue/bulk-approve` | `bulkApprove` | Bulk approve items |
 | GET | `/intake-queue/{id}/extension-status` | `extensionStatus` | Chrome extension data status |
 | POST | `/intake-queue/{id}/extension-research` | `storeExtensionResearch` | Store extension data |
 | POST | `/intake-queue/{id}/publish-ebay` | `publishWithEbayIntegration` | Publish to eBay |

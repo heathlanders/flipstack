@@ -37,7 +37,7 @@ Product intake pipeline: barcode scan submission, AI-powered research (Gemini), 
 | 7 | Publish to product | IntakeQueueController@publish | `intake-queue` | P0 |
 | 8 | Publish with eBay listing | IntakeQueueController@publishWithEbayIntegration | `intake-queue` | P1 |
 | 9 | Retry failed items | IntakeQueueController@retry,reresearch | `intake-queue` | P1 |
-| 10 | Bulk approve | IntakeQueueController@bulkApprove | `intake-queue` | P2 |
+| 10 | Bulk approve is disabled (route removed) | - | `intake-queue` | P2 |
 | 11 | Shipping rate estimation | IntakeQueueShippingController | `intake-queue.shipping-rates` | P2 |
 | 12 | Chrome extension research | IntakeQueueController@storeExtensionResearch | `api.intake-queue` | P2 |
 

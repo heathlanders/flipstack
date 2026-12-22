@@ -237,7 +237,7 @@ When an item enters the queue, the system automatically:
 2. Sends the data to **Gemini AI** for enriched descriptions, specification extraction, and category detection.
 3. Assigns a **confidence score** indicating how complete and accurate the auto-filled data is.
 
-High-confidence items can be bulk-approved. Low-confidence items require manual review.
+Every item is reviewed by a person before it becomes a product.
 
 ### 4-Step Verification Workflow
 
