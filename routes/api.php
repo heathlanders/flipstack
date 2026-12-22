@@ -166,7 +166,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // ================================
     Route::get('/omni-search', [SearchController::class, 'omniSearch'])->name('api.omni-search');
     Route::get('/workflow-counts', [SearchController::class, 'workflowCounts'])->name('api.workflow-counts');
-    Route::post('/intake-queue/quick-add', [SearchController::class, 'quickIntakeAdd'])->name('api.intake-queue.quick-add');
+    Route::post('/intake-queue/quick-add', [SearchController::class, 'quickIntakeAdd'])->middleware('api.permission:intake.process')->name('api.intake-queue.quick-add');
 
     // ================================
     // NOTIFICATION API ROUTES (NEW)
@@ -188,14 +188,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
         // Listings
         Route::get('/listings', [EbayApiController::class, 'listings'])->name('listings');
         Route::get('/listings/{listing}', [EbayApiController::class, 'listing'])->name('listings.show');
-        Route::post('/listings/{listing}/update', [EbayApiController::class, 'updateListing'])->name('listings.update');
-        Route::post('/listings/{listing}/retry', [EbayApiController::class, 'retryListing'])->name('listings.retry');
+        Route::post('/listings/{listing}/update', [EbayApiController::class, 'updateListing'])->middleware('api.permission:products.edit')->name('listings.update');
+        Route::post('/listings/{listing}/retry', [EbayApiController::class, 'retryListing'])->middleware('api.permission:products.edit')->name('listings.retry');
 
         // Sync operations
-        Route::post('/sync/product', [EbayApiController::class, 'syncProduct'])->name('sync.product');
-        Route::post('/sync/bulk', [EbayApiController::class, 'syncBulk'])->name('sync.bulk');
-        Route::post('/sync/all', [EbayApiController::class, 'syncAll'])->name('sync.all');
-        Route::post('/retry/all', [EbayApiController::class, 'retryAll'])->name('retry.all');
+        Route::post('/sync/product', [EbayApiController::class, 'syncProduct'])->middleware('api.permission:products.edit')->name('sync.product');
+        Route::post('/sync/bulk', [EbayApiController::class, 'syncBulk'])->middleware('api.permission:products.edit')->name('sync.bulk');
+        Route::post('/sync/all', [EbayApiController::class, 'syncAll'])->middleware('api.permission:integrations.manage')->name('sync.all');
+        Route::post('/retry/all', [EbayApiController::class, 'retryAll'])->middleware('api.permission:integrations.manage')->name('retry.all');
 
         // Logs
         Route::get('/logs', [EbayApiController::class, 'logs'])->name('logs');
@@ -203,7 +203,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
         // Configuration
         Route::get('/policies', [EbayApiController::class, 'policies'])->name('policies');
         Route::get('/categories/suggest', [EbayApiController::class, 'categorySuggestions'])->name('categories.suggest');
-        Route::patch('/config', [EbayApiController::class, 'updateConfig'])->name('config.update');
+        Route::patch('/config', [EbayApiController::class, 'updateConfig'])->middleware('api.permission:integrations.manage')->name('config.update');
     });
 
     // ================================
@@ -213,19 +213,25 @@ Route::middleware(['auth:sanctum'])->group(function () {
 
         // Print Operations (Keep your existing controllers)
         Route::post('/print/single/{product}', [App\Http\Controllers\Printing\LabelPrintingController::class, 'printSingle'])
+            ->middleware('api.permission:inventory.edit,inventory.manage_stock,products.edit,intake.process')
             ->name('print.single');
         Route::post('/print/batch', [App\Http\Controllers\Printing\LabelPrintingController::class, 'printBatch'])
+            ->middleware('api.permission:inventory.edit,inventory.manage_stock,products.edit,intake.process')
             ->name('print.batch');
 
         // Printer Management Operations (Keep your existing controllers)
         Route::post('/printers/discover', [App\Http\Controllers\Printing\PrinterManagementController::class, 'discover'])
+            ->middleware('api.permission:settings.edit')
             ->name('printers.discover');
         Route::post('/printers/add-discovered', [App\Http\Controllers\Printing\PrinterManagementController::class, 'addDiscovered'])
             ->middleware('can:admin.access')
+            ->middleware('api.permission:settings.edit')
             ->name('printers.add-discovered');
         Route::post('/printers/{printer}/test', [App\Http\Controllers\Printing\PrinterManagementController::class, 'test'])
+            ->middleware('api.permission:settings.edit')
             ->name('printers.test');
         Route::post('/templates/create-defaults', [App\Http\Controllers\Printing\PrinterManagementController::class, 'createDefaultTemplates'])
+            ->middleware('api.permission:settings.edit')
             ->name('templates.create-defaults');
 
         /*
@@ -407,7 +413,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
     // ================================
     Route::prefix('mobile/intake')->name('mobile.intake.')->group(function () {
         Route::post('/', [App\Http\Controllers\Product\IntakeQueueController::class, 'mobileStore'])->middleware('api.permission:intake.process')->name('store');
-        Route::post('/scan-barcode', [App\Http\Controllers\Product\IntakeQueueController::class, 'scanBarcode'])->name('scan-barcode');
+        Route::post('/scan-barcode', [App\Http\Controllers\Product\IntakeQueueController::class, 'scanBarcode'])->middleware('api.permission:intake.process')->name('scan-barcode');
         Route::get('/queue-stats', [App\Http\Controllers\Product\IntakeQueueController::class, 'getMobileQueueStats'])->name('queue-stats');
         Route::get('/identifier-types', [App\Http\Controllers\Product\IntakeQueueController::class, 'getIdentifierTypes'])->name('identifier-types');
         Route::get('/form-options', [App\Http\Controllers\Product\IntakeQueueController::class, 'getFormOptions'])->name('form-options');

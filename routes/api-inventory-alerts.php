@@ -43,11 +43,13 @@ Route::prefix('api/v1/inventory/alerts')
         // PUT /api/v1/inventory/alerts/config
         // Body: { inventory_level_id, reorder_point?, reorder_quantity?, max_stock_level? }
         Route::put('/config', [InventoryAlertController::class, 'updateConfig'])
+            ->middleware('api.permission:settings.edit')
             ->name('config.update');
 
         // Dismiss a single alert
         // POST /api/v1/inventory/alerts/{id}/dismiss
         Route::post('/{id}/dismiss', [InventoryAlertController::class, 'dismiss'])
+            ->middleware('api.permission:inventory.edit,inventory.manage_stock')
             ->name('dismiss')
             ->where('id', '[a-f0-9\-]{36}'); // UUID format
 
@@ -55,16 +57,19 @@ Route::prefix('api/v1/inventory/alerts')
         // POST /api/v1/inventory/alerts/dismiss-all
         // Body: { type: 'low_stock'|'out_of_stock'|'overstocked'|'all' }
         Route::post('/dismiss-all', [InventoryAlertController::class, 'dismissAll'])
+            ->middleware('api.permission:inventory.edit,inventory.manage_stock')
             ->name('dismiss.all');
 
         // Restore a dismissed alert
         // POST /api/v1/inventory/alerts/{id}/restore
         Route::post('/{id}/restore', [InventoryAlertController::class, 'restore'])
+            ->middleware('api.permission:inventory.edit,inventory.manage_stock')
             ->name('restore')
             ->where('id', '[a-f0-9\-]{36}'); // UUID format
 
         // Clear all dismissed alerts
         // DELETE /api/v1/inventory/alerts/dismissed
         Route::delete('/dismissed', [InventoryAlertController::class, 'clearDismissed'])
+            ->middleware('api.permission:inventory.edit,inventory.manage_stock')
             ->name('dismissed.clear');
     });

@@ -105,7 +105,7 @@ Route::middleware([
     Route::prefix('api')->group(function () {
         Route::get('/omni-search', [SearchController::class, 'omniSearch'])->name('web.omni-search');
         Route::get('/workflow-counts', [SearchController::class, 'workflowCounts'])->name('web.workflow-counts');
-        Route::post('/intake-queue/quick-add', [SearchController::class, 'quickIntakeAdd'])->name('web.intake-queue.quick-add');
+        Route::post('/intake-queue/quick-add', [SearchController::class, 'quickIntakeAdd'])->middleware('api.permission:intake.process')->name('web.intake-queue.quick-add');
     });
 
     // ================================
@@ -814,22 +814,22 @@ Route::middleware(['auth:sanctum'])->prefix('api/v1')->name('api.v1.')->group(fu
     // Product API Routes
     Route::prefix('products')->name('products.')->group(function () {
         Route::get('/', [ProductController::class, 'apiIndex'])->name('index');
-        Route::post('/', [ProductController::class, 'apiStore'])->name('store');
+        Route::post('/', [ProductController::class, 'apiStore'])->middleware('api.permission:products.create')->name('store');
         Route::get('/{product}', [ProductController::class, 'apiShow'])->name('show');
-        Route::put('/{product}', [ProductController::class, 'apiUpdate'])->name('update');
-        Route::delete('/{product}', [ProductController::class, 'apiDestroy'])->name('destroy');
-        Route::post('/{product}/duplicate', [ProductController::class, 'apiDuplicate'])->name('duplicate');
-        Route::post('/bulk-import', [ProductController::class, 'apiBulkImport'])->name('bulk-import');
+        Route::put('/{product}', [ProductController::class, 'apiUpdate'])->middleware('api.permission:products.edit')->name('update');
+        Route::delete('/{product}', [ProductController::class, 'apiDestroy'])->middleware('api.permission:products.delete')->name('destroy');
+        Route::post('/{product}/duplicate', [ProductController::class, 'apiDuplicate'])->middleware('api.permission:products.create')->name('duplicate');
+        Route::post('/bulk-import', [ProductController::class, 'apiBulkImport'])->middleware('api.permission:products.import')->name('bulk-import');
     });
 
     // Category API Routes
     Route::prefix('categories')->name('categories.')->group(function () {
         Route::get('/', [CategoryController::class, 'apiIndex'])->name('index');
-        Route::post('/', [CategoryController::class, 'apiStore'])->name('store');
+        Route::post('/', [CategoryController::class, 'apiStore'])->middleware('api.permission:products.create')->name('store');
         Route::get('/{category}', [CategoryController::class, 'apiShow'])->name('show');
-        Route::put('/{category}', [CategoryController::class, 'apiUpdate'])->name('update');
-        Route::delete('/{category}', [CategoryController::class, 'apiDestroy'])->name('destroy');
-        Route::post('/{category}/move', [CategoryController::class, 'apiMove'])->name('move');
+        Route::put('/{category}', [CategoryController::class, 'apiUpdate'])->middleware('api.permission:products.edit')->name('update');
+        Route::delete('/{category}', [CategoryController::class, 'apiDestroy'])->middleware('api.permission:products.delete')->name('destroy');
+        Route::post('/{category}/move', [CategoryController::class, 'apiMove'])->middleware('api.permission:products.edit')->name('move');
     });
 
     // Supplier API Routes — removed when Inventory\SupplierController was
@@ -844,30 +844,30 @@ Route::middleware(['auth:sanctum'])->prefix('api/v1')->name('api.v1.')->group(fu
         Route::get('/analytics', [InventoryController::class, 'apiAnalytics'])->name('analytics');
         Route::get('/low-stock-alerts', [InventoryController::class, 'apiLowStockAlerts'])->name('low-stock-alerts');
 
-        Route::post('/adjust-stock', [InventoryController::class, 'apiAdjustStock'])->name('adjust-stock');
-        Route::post('/transfer-stock', [InventoryController::class, 'apiTransferStock'])->name('transfer-stock');
-        Route::post('/reserve-stock', [InventoryController::class, 'apiReserveStock'])->name('reserve-stock');
-        Route::post('/release-stock', [InventoryController::class, 'apiReleaseStock'])->name('release-stock');
+        Route::post('/adjust-stock', [InventoryController::class, 'apiAdjustStock'])->middleware('api.permission:inventory.manage_stock')->name('adjust-stock');
+        Route::post('/transfer-stock', [InventoryController::class, 'apiTransferStock'])->middleware('api.permission:inventory.manage_stock')->name('transfer-stock');
+        Route::post('/reserve-stock', [InventoryController::class, 'apiReserveStock'])->middleware('api.permission:inventory.manage_stock')->name('reserve-stock');
+        Route::post('/release-stock', [InventoryController::class, 'apiReleaseStock'])->middleware('api.permission:inventory.manage_stock')->name('release-stock');
     });
 
     // Location API Routes (Inventory)
     Route::prefix('locations')->name('locations.')->group(function () {
         Route::get('/', [LocationController::class, 'apiIndex'])->name('index');
-        Route::post('/', [LocationController::class, 'apiStore'])->name('store');
+        Route::post('/', [LocationController::class, 'apiStore'])->middleware('api.permission:inventory.create')->name('store');
         Route::get('/{location}', [LocationController::class, 'apiShow'])->name('show');
-        Route::put('/{location}', [LocationController::class, 'apiUpdate'])->name('update');
-        Route::delete('/{location}', [LocationController::class, 'apiDestroy'])->name('destroy');
+        Route::put('/{location}', [LocationController::class, 'apiUpdate'])->middleware('api.permission:inventory.edit')->name('update');
+        Route::delete('/{location}', [LocationController::class, 'apiDestroy'])->middleware('api.permission:inventory.delete')->name('destroy');
     });
 
     // Mobile Product Intake Routes
     Route::prefix('mobile/intake')->name('mobile.intake.')->group(function () {
-        Route::post('/', [App\Http\Controllers\Product\IntakeQueueController::class, 'mobileStore'])->name('store');
-        Route::post('/scan-barcode', [App\Http\Controllers\Product\IntakeQueueController::class, 'scanBarcode'])->name('scan-barcode');
+        Route::post('/', [App\Http\Controllers\Product\IntakeQueueController::class, 'mobileStore'])->middleware('api.permission:intake.process')->name('store');
+        Route::post('/scan-barcode', [App\Http\Controllers\Product\IntakeQueueController::class, 'scanBarcode'])->middleware('api.permission:intake.process')->name('scan-barcode');
         Route::get('/queue-stats', [App\Http\Controllers\Product\IntakeQueueController::class, 'getMobileQueueStats'])->name('queue-stats');
         Route::get('/identifier-types', [App\Http\Controllers\Product\IntakeQueueController::class, 'getIdentifierTypes'])->name('identifier-types');
         Route::get('/my-captures', [App\Http\Controllers\Product\IntakeQueueController::class, 'getMyCaptures'])->name('my-captures');
-        Route::post('/{queueItem}/photos', [App\Http\Controllers\Product\IntakeQueueController::class, 'addPhotos'])->name('add-photos');
-        Route::patch('/{queueItem}', [App\Http\Controllers\Product\IntakeQueueController::class, 'mobileUpdate'])->name('update');
+        Route::post('/{queueItem}/photos', [App\Http\Controllers\Product\IntakeQueueController::class, 'addPhotos'])->middleware('api.permission:intake.process')->name('add-photos');
+        Route::patch('/{queueItem}', [App\Http\Controllers\Product\IntakeQueueController::class, 'mobileUpdate'])->middleware('api.permission:intake.process')->name('update');
     });
 
     // Monitoring endpoints
