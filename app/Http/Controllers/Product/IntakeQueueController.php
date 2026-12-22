@@ -12,12 +12,14 @@ use App\Models\Integration\IntegrationCredential;
 use App\Models\Inventory\InventoryLocation;
 use App\Models\Inventory\Supplier;
 use App\Models\User\UserActivityLog;
+use App\Services\Catalog\IntakeReviewRecorder;
 use App\Services\EbayCategoryService;
 use App\Services\Inventory\InventoryService;
 use App\Services\Inventory\LabelingWorkflowService;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -676,6 +678,7 @@ class IntakeQueueController extends Controller
 
         // Mark queue item as completed
         $queueItem->markAsCompleted($product, $request->user());
+        $this->recordReview($request, $queueItem, $validated);
 
         // Trigger labeling work order (uses 30-min batching)
         try {
@@ -882,6 +885,7 @@ class IntakeQueueController extends Controller
 
         // Mark queue item as completed
         $queueItem->markAsCompleted($product, $request->user());
+        $this->recordReview($request, $queueItem, $validated);
 
         // Dispatch platform-specific listing creation
         $publishMessage = 'Product created successfully!';
@@ -902,6 +906,29 @@ class IntakeQueueController extends Controller
 
         return redirect()->route('inventory.products.show', $product)
             ->with('success', $publishMessage);
+    }
+
+    /**
+     * Compare what the reviewer submitted with what the AI suggested. Fields missing
+     * from the request were not shown to them, so they say nothing.
+     */
+    private function recordReview(Request $request, ProductIntakeQueue $queueItem, array $validated): void
+    {
+        $fields = [
+            'title' => 'name',
+            'brand' => 'brand',
+            'model' => 'model',
+            'mpn' => 'mpn',
+            'upc' => 'upc',
+            'price' => 'list_price',
+            'item_specifics' => 'item_specifics',
+        ];
+        $human = array_map(
+            fn (string $input) => $validated[$input] ?? null,
+            array_filter($fields, fn (string $input) => $request->exists($input)),
+        );
+
+        app(IntakeReviewRecorder::class)->record($queueItem, $request->user(), $human, 'web');
     }
 
     /**
@@ -1016,6 +1043,15 @@ class IntakeQueueController extends Controller
             'upc' => 'nullable|string|max:14',
             'notes' => 'nullable|string|max:1000',
         ]);
+
+        // Before the rejected answer is cleared below
+        app(IntakeReviewRecorder::class)->record(
+            $queueItem,
+            $request->user(),
+            array_filter(Arr::only($validated, ['brand', 'model', 'upc'])),
+            'web',
+            rejected: true,
+        );
 
         // Update queue item fields with corrections
         $updates = [
@@ -2045,6 +2081,7 @@ class IntakeQueueController extends Controller
 
             // Mark queue item as completed
             $queueItem->markAsCompleted($product, $request->user());
+            $this->recordReview($request, $queueItem, $validated);
 
             // PLATFORM-SPECIFIC PUBLISHING
             if ($validated['publish_to'] === 'ebay') {

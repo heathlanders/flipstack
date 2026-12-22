@@ -412,6 +412,16 @@ The verification wizard guides users through 4 steps:
 - Platform selection (eBay, Amazon, etc.)
 - Publish action
 
+### Review Record
+
+`IntakeReviewRecorder` compares what the reviewer submitted with what the model suggested and stores the result on the item's `ProductAiAnalysis` row:
+
+- `reviewed_by`, `reviewed_at`
+- `user_corrections`: `{"brand": {"model": "Protech", "human": "Rheem"}, "item_specifics.Type": {...}}`
+- `verification_status`: `verified` (nothing changed), `corrected`, or `rejected` (sent back with Re-research)
+
+It runs on web complete, publish and re-research. Fields: title, brand, model, MPN, UPC, price and item specifics. Case, spacing and number format are not corrections. The eBay category is not compared, because it comes from eBay and not from the model. The row has no organization column: always reach it through its queue item. Audit event: `product.intake.ai_reviewed` (field names only).
+
 ---
 
 ## Error Handling & Retry Logic

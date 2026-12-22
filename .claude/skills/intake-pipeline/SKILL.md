@@ -194,6 +194,7 @@ docker exec ecommerce_app php artisan tinker --execute="\$item=App\Models\Catalo
 |--------|----------|----------|---------------|
 | `intake.queued` | inventory | info | source (csv|api|supplier), supplier_id |
 | `intake.ai_research_started` | inventory | debug | strategy |
+| `product.intake.ai_reviewed` | product | info | status, corrected_fields, source |
 | `intake.ai_research_completed` | inventory | info | confidence_score, quality_score |
 | `intake.published` | inventory | info | product_id, location_id, bin_id |
 | `intake.failed` | inventory | error | step, error_code, error_message |
