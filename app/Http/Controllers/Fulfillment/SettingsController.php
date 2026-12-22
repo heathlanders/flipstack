@@ -13,6 +13,7 @@ use App\Services\Fulfillment\ShippingEasyService;
 use App\Services\Fulfillment\ShipStationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -109,6 +110,14 @@ class SettingsController extends Controller
             ->where('is_active', true)
             ->first();
 
+        $easypostCredential = IntegrationCredential::where('organization_id', $orgId)
+            ->where('platform', 'easypost')
+            ->where('is_active', true)
+            ->first();
+        $easypostConfig = $easypostCredential
+            ? $this->ensureWebhookConfig($easypostCredential, ['webhook_token', 'webhook_secret'])
+            : null;
+
         return Inertia::render('Fulfillment/Settings/Index', [
             'carriers' => CarrierAccount::where('organization_id', $orgId)->get(),
             'packagePresets' => PackagePreset::where('organization_id', $orgId)
@@ -120,15 +129,13 @@ class SettingsController extends Controller
                 'returns' => OrganizationSettings::get($orgId, 'fulfillment_returns', $this->getReturnsDefaults()),
                 'notifications' => OrganizationSettings::get($orgId, 'fulfillment_notifications', $this->getNotificationsDefaults()),
             ],
-            'webhookUrl' => route('webhooks.easypost'),
+            'webhookUrl' => $easypostConfig ? route('webhooks.easypost', $easypostConfig['webhook_token']) : null,
+            'easypostWebhookSecret' => $easypostConfig['webhook_secret'] ?? null,
             'shipstationWebhookUrl' => $shipstationCredential
-                ? route('webhooks.shipstation', $this->ensureShipStationWebhookToken($shipstationCredential))
+                ? route('webhooks.shipstation', $this->ensureWebhookConfig($shipstationCredential, ['webhook_token'])['webhook_token'])
                 : null,
             'shippingEasyWebhookUrl' => route('webhooks.shippingeasy'),
-            'easypostConnected' => IntegrationCredential::where('organization_id', $orgId)
-                ->where('platform', 'easypost')
-                ->where('is_active', true)
-                ->exists(),
+            'easypostConnected' => $easypostCredential !== null,
             'shipstationConnected' => $shipstationCredential !== null,
             'shippingEasyConnected' => IntegrationCredential::where('organization_id', $orgId)
                 ->where('platform', 'shippingeasy')
@@ -314,33 +321,62 @@ class SettingsController extends Controller
             return back()->withErrors(['shipstation' => 'Failed to connect: '.$e->getMessage()]);
         }
 
-        $this->ensureShipStationWebhookToken($credential);
+        $this->ensureWebhookConfig($credential, ['webhook_token']);
 
         return back()->with('success', 'ShipStation credentials saved and verified.');
     }
 
     /**
-     * ShipStation webhooks are unsigned; the secret token in the URL identifies the org.
+     * Generate missing webhook secrets on a credential. webhook_token goes in the
+     * webhook URL and identifies the org; webhook_secret (EasyPost) signs the body.
      */
-    protected function ensureShipStationWebhookToken(IntegrationCredential $credential): string
+    protected function ensureWebhookConfig(IntegrationCredential $credential, array $keys): array
     {
-        $config = $credential->config ?? [];
+        if (collect($keys)->every(fn ($key) => ! empty($credential->config[$key] ?? null))) {
+            return $credential->config;
+        }
 
-        if (empty($config['webhook_token'])) {
-            $config['webhook_token'] = Str::random(40);
-            $credential->update(['config' => $config]);
+        // Lock so two concurrent page loads cannot each save a different secret
+        [$config, $generated] = DB::transaction(function () use ($credential, $keys) {
+            $locked = IntegrationCredential::whereKey($credential->id)->lockForUpdate()->first();
+            $config = $locked->config ?? [];
+            $generated = [];
 
+            foreach ($keys as $key) {
+                if (empty($config[$key])) {
+                    $config[$key] = Str::random(40);
+                    $generated[] = $key;
+                }
+            }
+
+            if ($generated) {
+                $locked->update(['config' => $config]);
+            }
+
+            return [$config, $generated];
+        });
+
+        $credential->config = $config;
+        $credential->syncOriginalAttribute('config');
+
+        if ($generated) {
             audit_event(
                 action: 'credential.webhook_token.generated',
-                description: 'Generated ShipStation webhook token',
+                description: 'Generated '.ucfirst($credential->platform).' webhook '
+                    .implode(' and ', array_map(fn ($key) => str_replace('webhook_', '', $key), $generated)),
                 subject: $credential,
-                metadata: ['credential_id' => $credential->id, 'platform' => 'shipstation', 'source' => 'web'],
+                metadata: [
+                    'credential_id' => $credential->id,
+                    'platform' => $credential->platform,
+                    'generated' => $generated,
+                    'source' => 'web',
+                ],
                 severity: 'info',
                 category: 'integration',
             );
         }
 
-        return $config['webhook_token'];
+        return $config;
     }
 
     public function storeShippingEasyCredentials(Request $request)

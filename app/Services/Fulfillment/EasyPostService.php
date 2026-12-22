@@ -276,24 +276,19 @@ class EasyPostService
         ];
     }
 
-    public function verifyWebhookSignature(string $payload, string $signature): bool
+    /**
+     * Same check as the official SDK's Util::validateWebhook: HMAC-SHA256 of the raw
+     * body keyed with the NFKD-normalized secret, sent as X-Hmac-Signature.
+     */
+    public static function isValidWebhookSignature(string $body, ?string $header, string $secret): bool
     {
-        $credential = IntegrationCredential::where('organization_id', $this->organization->id)
-            ->where('platform', 'easypost')
-            ->where('is_active', true)
-            ->first();
-
-        $webhookSecret = $credential?->config['webhook_secret'] ?? null;
-
-        if (! $webhookSecret) {
-            Log::warning('EasyPost webhook secret not configured', ['org' => $this->organization->id]);
-
+        if ($secret === '' || ! $header) {
             return false;
         }
 
-        $expectedSignature = hash_hmac('sha256', $payload, $webhookSecret);
+        $normalizedSecret = \Normalizer::normalize($secret, \Normalizer::FORM_KD) ?: $secret;
 
-        return hash_equals($expectedSignature, $signature);
+        return hash_equals('hmac-sha256-hex='.hash_hmac('sha256', $body, $normalizedSecret), $header);
     }
 
     public function getCarrierAccounts(): Collection

@@ -19,7 +19,7 @@ class TrackingService
         $this->auditService = $auditService;
     }
 
-    public function processTrackingUpdate(array $webhookPayload): void
+    public function processTrackingUpdate(array $webhookPayload, int $organizationId): void
     {
         $trackingCode = $webhookPayload['tracking_code'] ?? null;
         $easypostShipmentId = $webhookPayload['shipment_id'] ?? null;
@@ -31,7 +31,8 @@ class TrackingService
             return;
         }
 
-        $shipment = Shipment::query()
+        $shipment = Shipment::withoutGlobalScope('organization')
+            ->where('organization_id', $organizationId)
             ->when($easypostShipmentId, fn ($q) => $q->where('easypost_shipment_id', $easypostShipmentId))
             ->when(! $easypostShipmentId && $trackingCode, fn ($q) => $q->where('tracking_number', $trackingCode))
             ->first();

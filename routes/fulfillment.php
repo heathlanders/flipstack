@@ -121,12 +121,14 @@ Route::middleware(['auth:sanctum', 'can:orders.view'])->prefix('fulfillment')->n
 });
 
 // Webhook (no auth - signature verified in controller, CSRF disabled)
-Route::post('/webhooks/easypost', [TrackingWebhookController::class, 'handleEasyPost'])
+Route::post('/webhooks/easypost/{token}', [TrackingWebhookController::class, 'handleEasyPost'])
     ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)
+    ->middleware('throttle:120,1')
     ->name('webhooks.easypost');
 
 Route::post('/webhooks/shipstation/{token}', [ShipStationWebhookController::class, 'handle'])
     ->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)
+    ->middleware('throttle:120,1')
     ->name('webhooks.shipstation');
 
 Route::post('/webhooks/shippingeasy', [ShippingEasyWebhookController::class, 'handle'])

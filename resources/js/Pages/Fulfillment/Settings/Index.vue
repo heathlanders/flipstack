@@ -8,6 +8,7 @@ const props = defineProps({
     packagePresets: Array,
     settings: Object,
     webhookUrl: String,
+    easypostWebhookSecret: String,
     shipstationWebhookUrl: String,
     shippingEasyWebhookUrl: String,
     easypostConnected: Boolean,
@@ -203,6 +204,14 @@ const copyWebhookUrl = () => {
     navigator.clipboard.writeText(props.webhookUrl)
     webhookCopied.value = true
     setTimeout(() => { webhookCopied.value = false }, 2000)
+}
+
+const webhookSecretCopied = ref(false)
+
+const copyWebhookSecret = () => {
+    navigator.clipboard.writeText(props.easypostWebhookSecret)
+    webhookSecretCopied.value = true
+    setTimeout(() => { webhookSecretCopied.value = false }, 2000)
 }
 
 // --- Carrier Preference Toggle ---
@@ -894,7 +903,7 @@ const copyShippingEasyWebhookUrl = () => {
 
                     <form @submit.prevent="saveNotifications" class="space-y-6">
                         <!-- Webhook URL -->
-                        <div class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4">
+                        <div v-if="webhookUrl" class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4">
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">EasyPost Webhook URL</label>
                             <div class="flex items-center gap-2">
                                 <input :value="webhookUrl" type="text" readonly class="flex-1 rounded-lg border-gray-300 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-400 text-sm bg-white font-mono">
@@ -903,7 +912,18 @@ const copyShippingEasyWebhookUrl = () => {
                                     {{ webhookCopied ? 'Copied' : 'Copy' }}
                                 </button>
                             </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">Add this URL in your EasyPost dashboard under Webhooks to receive tracking updates.</p>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mt-4 mb-2">EasyPost Webhook Secret</label>
+                            <div class="flex items-center gap-2">
+                                <input :value="easypostWebhookSecret" type="text" readonly class="flex-1 rounded-lg border-gray-300 dark:border-slate-600 dark:bg-slate-800 dark:text-gray-400 text-sm bg-white font-mono">
+                                <button type="button" @click="copyWebhookSecret" class="px-3 py-2 bg-white dark:bg-slate-600 border border-gray-300 dark:border-slate-500 text-gray-700 dark:text-gray-300 text-sm rounded-lg hover:bg-gray-50 dark:hover:bg-slate-500 transition-colors">
+                                    <i :class="webhookSecretCopied ? 'fas fa-check text-green-600' : 'fas fa-copy'"></i>
+                                    {{ webhookSecretCopied ? 'Copied' : 'Copy' }}
+                                </button>
+                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">In your EasyPost dashboard under Webhooks, add this URL and enter this value as the webhook secret. Unsigned tracking updates are rejected.</p>
+                        </div>
+                        <div v-else class="bg-gray-50 dark:bg-slate-700 rounded-lg p-4 text-sm text-gray-500 dark:text-gray-400">
+                            Connect EasyPost under Integrations to get a webhook URL and secret.
                         </div>
 
                         <div class="border-t border-gray-200 dark:border-slate-700 pt-6">
