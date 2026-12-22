@@ -469,6 +469,9 @@ EVIDENCE;
             $prompt = $evidenceBlock."\n".$prompt;
         }
 
+        // Appended here, not in the templates, so an edited database prompt cannot drop them.
+        $prompt .= PromptService::GROUNDING_RULES;
+
         try {
             Log::info('Expert category analysis', [
                 'category' => $category,
@@ -906,20 +909,6 @@ COMPONENT INFORMATION:
 
 USER-PROVIDED DESCRIPTION (AUTHORITATIVE — do NOT contradict this):
 {$baseInfo['user_notes']}
-
-BRAND DISAMBIGUATION (CRITICAL):
-A brand name can belong to multiple unrelated companies across different industries.
-Use the user description, category, and any marketplace evidence above to decide WHICH
-company/industry this part belongs to. Interpret the brand in THAT industry. Do NOT
-default to the most globally famous company that shares the name when the context points
-elsewhere (e.g. an HVAC furnace part is not a computer component just because the brand
-name is also used by a PC maker).
-
-ANTI-HALLUCINATION (CRITICAL):
-Identify ONLY from the evidence and context provided. If you cannot confidently resolve
-this exact part number to a real product, set "product_identified" to false and
-"identification_confidence" to "low" or "none". DO NOT invent a plausible-sounding product,
-spec, or model. An honest "unknown" is correct; a confident wrong answer is a failure.
 
 {
   "identification_results": {

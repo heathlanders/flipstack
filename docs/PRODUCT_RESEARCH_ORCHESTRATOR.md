@@ -127,9 +127,9 @@ The orchestrator exposes three public methods that all route to the same two-sta
 
 3. **Cache check** -- Results are cached for 24 hours. Cache key: `expert_identification_{md5(item_id + updated_at + category + product_category + evidence_titles)}`. Evidence is part of the key so a different marketplace snapshot yields a fresh identification.
 
-4. **Expert prompt construction** -- `buildExpertCategoryPrompt()` first checks the database via `PromptService` for organization-customizable prompts. If none found, falls back to hardcoded category-specific prompt builders. Only `computer_enterprise_it` and `industrial_automation_motion_controls` have bespoke prompts; the other 27 categories route through `__call()` (which now logs) to the **hardened generic template** (`buildRemainingExpertPrompts`). The generic template renders `user_notes` as authoritative and includes brand-disambiguation + anti-hallucination/honesty instructions.
+4. **Expert prompt construction** -- `buildExpertCategoryPrompt()` first checks the database via `PromptService` for organization-customizable prompts. If none found, falls back to hardcoded category-specific prompt builders. Only `computer_enterprise_it` and `industrial_automation_motion_controls` have bespoke prompts; the other 27 categories route through `__call()` (which now logs) to the **hardened generic template** (`buildRemainingExpertPrompts`). The generic template renders `user_notes` as authoritative.
 
-5. **Evidence injection** -- `performExpertIdentification()` prepends `buildMarketEvidenceBlock()` (the real listing titles, framed as ground truth) to whichever prompt was built. This applies to every variant -- expert, generic, and DB-stored.
+5. **Evidence injection** -- `performExpertIdentification()` prepends `buildMarketEvidenceBlock()` (the real listing titles, framed as ground truth) to whichever prompt was built. It then appends `PromptService::GROUNDING_RULES` (brand disambiguation, and "say not identified rather than guess"). Both apply to every variant -- expert, generic, and DB-stored -- so a prompt edited in admin cannot drop them. The admin prompt test appends the same rules.
 
 6. **Gemini API call** -- Sends the prompt to `gemini-2.5-flash` with conservative generation settings.
 

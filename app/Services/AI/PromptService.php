@@ -13,6 +13,26 @@ class PromptService
 {
     protected const CACHE_TTL = 60 * 60; // 1 hour
 
+    /**
+     * Added after every identification prompt, whatever its source.
+     */
+    public const GROUNDING_RULES = <<<'GROUNDING'
+
+
+RULES THAT OVERRIDE ANYTHING ABOVE:
+
+BRAND DISAMBIGUATION: A brand name can belong to unrelated companies in different
+industries. Use the user's description, the category and any marketplace listings above to
+decide which company this item belongs to. Do NOT default to the most famous company that
+shares the name (e.g. an HVAC furnace part is not a computer component just because the
+brand name is also used by a PC maker).
+
+ANTI-HALLUCINATION: Identify ONLY from the evidence and context provided. If you cannot
+confidently resolve this exact item to a real product, set "product_identified" to false and
+"identification_confidence" to "low" or "none". Do NOT invent a plausible-sounding product,
+spec or model. An honest "unknown" is correct; a confident wrong answer is a failure.
+GROUNDING;
+
     protected const TEST_RATE_LIMIT_KEY = 'ai_prompt_test';
 
     protected const TEST_RATE_LIMIT_MAX = 10; // 10 tests per minute
@@ -242,8 +262,8 @@ class PromptService
 
         $apiKey = $credential->decrypted_client_secret;
 
-        // Render prompt with sample data
-        $renderedPrompt = $this->renderPromptString($promptContent, $sampleData);
+        // Render prompt with sample data, with the rules real identifications get
+        $renderedPrompt = $this->renderPromptString($promptContent, $sampleData).self::GROUNDING_RULES;
 
         try {
             $response = Http::withHeaders([

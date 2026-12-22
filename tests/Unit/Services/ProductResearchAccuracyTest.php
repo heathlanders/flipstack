@@ -95,7 +95,7 @@ class ProductResearchAccuracyTest extends TestCase
         $this->assertSame([], $images);
     }
 
-    public function test_generic_prompt_grounds_on_user_notes_and_disambiguation(): void
+    public function test_generic_prompt_treats_user_notes_as_authoritative(): void
     {
         $service = new ProductIdentificationService;
 
@@ -111,7 +111,5 @@ class ProductResearchAccuracyTest extends TestCase
 
         $this->assertStringContainsString('Rheem furnace Direct Spark Ignition', $prompt);
         $this->assertStringContainsString('AUTHORITATIVE', $prompt);
-        $this->assertStringContainsString('BRAND DISAMBIGUATION', $prompt);
-        $this->assertStringContainsString('ANTI-HALLUCINATION', $prompt);
     }
 }

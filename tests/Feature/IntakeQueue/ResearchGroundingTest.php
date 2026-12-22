@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\IntakeQueue;
 
+use App\Models\AI\AiCategoryPrompt;
 use App\Models\Catalog\ProductIntakeQueue;
 use App\Models\Integration\IntegrationCredential;
+use App\Services\AI\PromptService;
 use App\Services\EbayBrowseService;
 use App\Services\EbaySearchResult;
 use App\Services\ProductIdentificationService;
@@ -190,5 +192,56 @@ class ResearchGroundingTest extends TestCase
         $this->assertStringNotContainsString('999999999999', $json);
         $this->assertStringNotContainsString('$777', $json);
         $this->assertStringNotContainsString('source_links', $json);
+    }
+
+    public static function promptSources(): array
+    {
+        return [
+            'enterprise IT template' => ['network_equipment', null],
+            'industrial template' => ['industrial_equipment', null],
+            'generic template' => ['hvac_refrigeration', null],
+            'database prompt' => ['hvac_refrigeration', 'Always name the exact product for {brand}.'],
+        ];
+    }
+
+    /** A prompt edited in admin must not be able to drop the "say unknown" rule. */
+    #[DataProvider('promptSources')]
+    public function test_every_identification_prompt_ends_with_the_grounding_rules(string $category, ?string $databasePrompt): void
+    {
+        if ($databasePrompt !== null) {
+            AiCategoryPrompt::create([
+                'organization_id' => $this->testOrganization->id,
+                'category_slug' => 'advanced_general_product',
+                'prompt_type' => 'stage1_identification',
+                'name' => 'Custom',
+                'prompt_content' => $databasePrompt,
+                'is_active' => true,
+            ]);
+        }
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response([], 500)]);
+
+        app(ProductIdentificationService::class)
+            ->forOrganization($this->testOrganization->id)
+            ->identify($this->createPendingQueueItem(['product_category' => $category, 'brand' => 'Acme']), [self::REAL_LISTING]);
+
+        Http::assertSent(function (Request $request) use ($databasePrompt) {
+            $prompt = $request['contents'][0]['parts'][0]['text'];
+
+            return str_ends_with($prompt, PromptService::GROUNDING_RULES)
+                && substr_count($prompt, 'ANTI-HALLUCINATION') === 1
+                && str_contains($prompt, self::REAL_LISTING['title'])
+                && ($databasePrompt === null || str_contains($prompt, 'Always name the exact product for Acme.'));
+        });
+    }
+
+    public function test_admin_prompt_test_sends_the_same_grounding_rules(): void
+    {
+        Http::fake(['generativelanguage.googleapis.com/*' => Http::response(['candidates' => []])]);
+
+        $result = app(PromptService::class)->testPromptWithApi('Identify {brand}', ['brand' => 'Acme'], $this->testOrganization->id);
+
+        $this->assertTrue($result['success']);
+        $this->assertStringEndsWith(PromptService::GROUNDING_RULES, $result['rendered_prompt']);
+        Http::assertSent(fn (Request $request) => $request['contents'][0]['parts'][0]['text'] === $result['rendered_prompt']);
     }
 }
