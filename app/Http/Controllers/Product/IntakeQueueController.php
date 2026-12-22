@@ -2333,6 +2333,8 @@ class IntakeQueueController extends Controller
      */
     public function storeExtensionResearch(Request $request, ProductIntakeQueue $queueItem)
     {
+        $this->authorize('update', $queueItem);
+
         $validated = $request->validate([
             'listings' => 'required|array',
             'listings.*.title' => 'nullable|string',
