@@ -153,7 +153,7 @@ also created with `metadata.original_url` + `bg_removed` so the hub can revert/r
 |---------|------------|-----|
 | ProductIdentificationService | `expert_identification_{md5(...)}` | 24h |
 | EbayBrowseService (token) | `ebay_oauth_token` | 110min |
-| EbayBrowseService (results) | `ebay_browse_smart_{md5(query)}` | 6h |
+| EbayBrowseService (results) | `ebay_browse_smart_{md5(query)}` | 6min |
 
 ## Error Classification (CreateEbayListingJob)
 

@@ -2,11 +2,13 @@
 
 The ProductResearchOrchestrator is the core AI-powered research engine that coordinates product identification and market research. It uses a two-stage pipeline: **Stage 1** identifies WHAT the product is, **Stage 2** researches HOW to sell it.
 
-**Evidence-first grounding (2026-06):** Before Stage 1, the orchestrator runs `gatherMarketEvidence()` -- a raw-identifier eBay search whose listing titles are passed into Stage 1 identification as authoritative ground truth. This keeps the model from hallucinating an identity from a similarly-named brand (the failure that turned a Protech Rheem furnace ignition part into a "PC power supply" with sandal images). The identifier is universal, so this grounding works for any product regardless of whether a category-specific prompt exists.
+**Evidence-first grounding (2026-06):** Before Stage 1, the orchestrator runs `gatherMarketEvidence()` -- a raw-identifier eBay search whose listing titles are passed into Stage 1 identification as authoritative ground truth. This makes it less likely that the model invents an identity from a similarly-named brand (the failure that turned a Protech Rheem furnace ignition part into a "PC power supply" with sandal images). The identifier is universal, so this grounding works for any product regardless of whether a category-specific prompt exists.
 
 **No listings, no market data:** The Gemini calls have no search tool. Sold listings, active listings, prices, images and links are therefore never taken from model text: `App\Services\AI\ModelOutput::withoutSources()` drops those fields and strips URLs from every Stage 1 and Stage 2 response, and `market_pricing` is filled only from eBay API results. When eBay returns nothing, the item gets the manual-research template and always lands in `needs_review`.
 
 **Structured output:** Both Gemini calls send `responseMimeType: application/json` and a `responseSchema` (`App\Services\AI\ResponseSchema`). `ModelOutput::decode()` checks the answer again: a missing required field, wrong type, unknown confidence value or truncated JSON is logged and treated as no answer, which sends the item to manual research. The schema format has no free-form maps, so specifications arrive as `[{name, value}]` lists and are stored as maps.
+
+What the pipeline does not do, and how it is measured: [AI_PIPELINE.md](AI_PIPELINE.md).
 
 ## Table of Contents
 
@@ -310,7 +312,7 @@ Parts are joined with spaces and filtered for empties.
 | Aspect | Detail |
 |--------|--------|
 | Token cache | `ebay_oauth_token`, TTL 110 minutes (tokens valid ~2 hours) |
-| Result cache | `ebay_browse_smart_{md5(query)}`, TTL 6 hours |
+| Result cache | `ebay_browse_smart_{md5(query)}`, TTL 6 minutes |
 | Max results | 200 per search (fixed price only) |
 | Rate limiting | Via `EbayRateLimiter`, max 3 retry attempts |
 
@@ -592,7 +594,7 @@ Three independent cache layers prevent redundant API calls:
 |---------|------------------|-----|-------|
 | `ProductIdentificationService` | `expert_identification_{md5(id+updated_at+category+product_category+evidence_titles)}` | 24 hours | Default (Redis) |
 | `EbayBrowseService` (token) | `ebay_oauth_token` | 110 minutes | Default (Redis) |
-| `EbayBrowseService` (results) | `ebay_browse_smart_{md5(query)}` | 6 hours | Default (Redis) |
+| `EbayBrowseService` (results) | `ebay_browse_smart_{md5(query)}` | 6 minutes | Default (Redis) |
 
 **Cache invalidation:** Caches expire naturally via TTL. The Stage 1 cache key includes `updated_at`, so editing a queue item invalidates its identification cache. Re-research via the UI clears stale data before re-dispatching.
 

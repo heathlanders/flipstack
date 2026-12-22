@@ -20,9 +20,9 @@ FlipStack was built for a real reselling business that ran a six-figure eBay ope
 | Models | 128 Eloquent models |
 | Database | 148 tables |
 | Routes | 971 registered routes |
-| Tests | 1,021 test methods across 96 files |
+| Tests | 1,068 test methods across 104 files |
 | Marketplaces | eBay, Amazon (SP-API), Shopify |
-| Design docs | 180 documents in [`docs/`](docs/) |
+| Design docs | 181 documents in [`docs/`](docs/) |
 
 ## Architecture
 
@@ -53,7 +53,7 @@ flowchart LR
 
 **eBay integration surface** — OAuth token lifecycle, Browse/Sell/Inventory APIs, a rate limiter, business-policy rules, and a store importer that parses freeform SKUs into products, consignors, and warehouse bins. Start at [`app/Services/EbayOAuthService.php`](app/Services/EbayOAuthService.php), [`app/Services/EbayStoreImportService.php`](app/Services/EbayStoreImportService.php), and [`docs/EBAY_SYNC_AND_UPDATE_SYSTEM.md`](docs/EBAY_SYNC_AND_UPDATE_SYSTEM.md).
 
-**Barcode intake pipeline** — scan a UPC on the Flutter app → lookup → AI-assisted enrichment → research queue → listing draft, orchestrated through Redis queues. See [`app/Services/ProductResearchOrchestrator.php`](app/Services/ProductResearchOrchestrator.php), [`app/Http/Controllers/Product/IntakeQueueController.php`](app/Http/Controllers/Product/IntakeQueueController.php), and [`mobile/`](mobile/).
+**Barcode intake pipeline** — scan a UPC on the Flutter app → lookup → AI-assisted enrichment → research queue → listing draft, orchestrated through Redis queues. Nothing is listed until a person submits it; [`docs/AI_PIPELINE.md`](docs/AI_PIPELINE.md) says what grounds the model, what is checked, and what is not built. See [`app/Services/ProductResearchOrchestrator.php`](app/Services/ProductResearchOrchestrator.php), [`app/Http/Controllers/Product/IntakeQueueController.php`](app/Http/Controllers/Product/IntakeQueueController.php), and [`mobile/`](mobile/).
 
 ## Screenshots
 
