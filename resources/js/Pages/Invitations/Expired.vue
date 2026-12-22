@@ -118,7 +118,7 @@ const stateConfig = computed(() => {
                 </Link>
 
                 <Link
-                    v-if="reason !== 'accepted'"
+                    v-if="reason !== 'accepted' && route().has('register')"
                     :href="route('register')"
                     class="block w-full px-4 py-2 bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 border border-gray-300 dark:border-gray-600 rounded-md font-semibold text-xs uppercase tracking-widest hover:bg-gray-50 dark:hover:bg-gray-700 transition ease-in-out duration-150 text-center"
                 >

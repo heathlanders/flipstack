@@ -198,7 +198,7 @@ const submit = () => {
                         </PrimaryButton>
                     </form>
 
-                    <p class="mt-8 text-center text-sm text-gray-600 dark:text-gray-400">
+                    <p v-if="route().has('register')" class="mt-8 text-center text-sm text-gray-600 dark:text-gray-400">
                         Don't have an account?
                         <Link
                             :href="route('register')"

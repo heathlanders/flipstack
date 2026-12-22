@@ -143,8 +143,15 @@ return [
     |
     */
 
+    /*
+    | Whether public sign-up (web /register and POST /api/auth/register) is open.
+    */
+
+    'registration_enabled' => (bool) env('REGISTRATION_ENABLED', false),
+
     'features' => [
-        Features::registration(),
+        // Public sign-up is off unless REGISTRATION_ENABLED=true (invite-only until billing exists)
+        ...(env('REGISTRATION_ENABLED', false) ? [Features::registration()] : []),
         Features::resetPasswords(),
         // Features::emailVerification(),
         Features::updateProfileInformation(),
