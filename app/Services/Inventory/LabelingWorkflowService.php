@@ -281,6 +281,9 @@ class LabelingWorkflowService
 
         // Validate bin belongs to the WO's location via zone → location chain
         $wo = $item->workOrder;
+        if ((int) $bin->zone?->organization_id !== (int) $wo->organization_id) {
+            throw new \RuntimeException('Bin does not belong to the work order organization.');
+        }
         if ($wo->location_id && $bin->zone?->location_id !== $wo->location_id) {
             throw new \RuntimeException('Bin does not belong to the work order location.');
         }
@@ -315,7 +318,15 @@ class LabelingWorkflowService
 
     public function assignBinByBarcode(LabelingWorkOrderItem $item, string $barcode, int $userId): void
     {
-        $bin = WarehouseBin::where('barcode', $barcode)->first();
+        $wo = $item->workOrder;
+        $bin = WarehouseBin::where('barcode', $barcode)
+            ->whereHas('zone', function ($q) use ($wo) {
+                $q->withoutGlobalScopes()->where('organization_id', $wo->organization_id);
+                if ($wo->location_id) {
+                    $q->where('location_id', $wo->location_id);
+                }
+            })
+            ->first();
 
         if (! $bin) {
             throw new \RuntimeException('No bin found with barcode: '.$barcode);

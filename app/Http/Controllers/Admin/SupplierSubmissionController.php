@@ -63,11 +63,15 @@ class SupplierSubmissionController extends Controller
      */
     public function approve(Request $request, SupplierProductSubmission $submission)
     {
-        if ($submission->status !== SupplierProductSubmission::STATUS_PENDING_REVIEW) {
-            return back()->with('error', 'This submission has already been reviewed.');
+        try {
+            $approved = $this->uploadService->approve($submission, Auth::user());
+        } catch (\DomainException $e) {
+            return back()->with('error', $e->getMessage());
         }
 
-        $this->uploadService->approve($submission, Auth::user());
+        if (! $approved) {
+            return back()->with('error', 'This submission has already been reviewed.');
+        }
 
         UserActivityLog::log(
             'supplier.submission.approved',
@@ -91,11 +95,9 @@ class SupplierSubmissionController extends Controller
             'review_notes' => 'required|string|max:2000',
         ]);
 
-        if ($submission->status !== SupplierProductSubmission::STATUS_PENDING_REVIEW) {
+        if (! $this->uploadService->reject($submission, Auth::id(), $request->input('review_notes'))) {
             return back()->with('error', 'This submission has already been reviewed.');
         }
-
-        $this->uploadService->reject($submission, Auth::id(), $request->input('review_notes'));
 
         UserActivityLog::log(
             'supplier.submission.rejected',

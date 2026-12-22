@@ -47,6 +47,18 @@ class LabelingWorkOrderItem extends Model
         'sort_order' => 'integer',
     ];
 
+    /**
+     * Items carry no organization_id; they are visible only when their (org-scoped) work order is.
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope('work_order_organization', function (\Illuminate\Database\Eloquent\Builder $builder) {
+            if (auth()->check()) {
+                $builder->whereHas('workOrder');
+            }
+        });
+    }
+
     // Relationships
 
     public function workOrder(): BelongsTo

@@ -7,6 +7,8 @@ use App\Models\Catalog\Product;
 use App\Models\Catalog\ProductIntakeQueue;
 use App\Models\Inventory\InventoryLocation;
 use App\Models\Inventory\InventoryMovement;
+use App\Models\Inventory\LabelingWorkOrder;
+use App\Models\Inventory\LabelingWorkOrderItem;
 use App\Models\Inventory\WarehouseBin;
 use App\Models\Inventory\WarehouseZone;
 use App\Models\Organization\Organization;
@@ -215,6 +217,10 @@ class RemainingOrgChecksTest extends TestCase
         $own = SupplierProductSubmission::factory()->create(['organization_id' => $this->orgB->id]);
         $this->post("/admin/supplier-submissions/{$own->id}/approve")->assertRedirect();
         $this->assertSame(SupplierProductSubmission::STATUS_APPROVED, $own->fresh()->status);
+        $intake = ProductIntakeQueue::withoutGlobalScopes()->findOrFail($own->fresh()->intake_queue_id);
+        $this->assertSame($this->userB->current_team_id, $intake->team_id);
+        $this->assertSame($this->userB->id, $intake->captured_by);
+        $this->assertSame($this->orgB->id, $intake->organization_id);
         $this->assertAudited('supplier.submission.approved', $this->userB, ['submission_id' => $own->id]);
 
         $own2 = SupplierProductSubmission::factory()->create(['organization_id' => $this->orgB->id]);
@@ -248,5 +254,148 @@ class RemainingOrgChecksTest extends TestCase
     {
         $this->getJson('/inventory/movements')->assertUnauthorized();
         $this->postJson('/inventory/movements', ['type' => 'adjustment'])->assertUnauthorized();
+    }
+
+    // ---- labeling items, bins, submissions ----
+
+    protected function workOrderItem(Organization $org, User $user, ?string $locationId = null, array $itemAttrs = []): LabelingWorkOrderItem
+    {
+        $wo = LabelingWorkOrder::create([
+            'organization_id' => $org->id, 'work_order_number' => 'WO-'.uniqid(), 'source_type' => 'manual',
+            'location_id' => $locationId, 'status' => 'open', 'priority' => 'standard', 'total_items' => 1,
+        ]);
+
+        return LabelingWorkOrderItem::create(array_merge([
+            'work_order_id' => $wo->id, 'product_id' => $this->product($org, $user)->id, 'quantity' => 1, 'status' => 'pending',
+        ], $itemAttrs));
+    }
+
+    protected function bin(Organization $org, string $barcode, ?string $locationId = null): WarehouseBin
+    {
+        $zone = WarehouseZone::create([
+            'organization_id' => $org->id,
+            'location_id' => $locationId ?? InventoryLocation::factory()->create(['organization_id' => $org->id])->id,
+            'name' => 'Z', 'code' => 'Z'.uniqid(), 'type' => 'storage', 'is_active' => true,
+        ]);
+
+        return WarehouseBin::create(['zone_id' => $zone->id, 'code' => 'B'.uniqid(), 'is_active' => true, 'barcode' => $barcode, 'current_count' => 0]);
+    }
+
+    public static function labelingItemRoutes(): array
+    {
+        return [
+            'mark-labeled' => ['mark-labeled', []],
+            'scan-bin' => ['scan-bin', ['barcode' => 'SAME-BARCODE']],
+            'skip' => ['skip', ['reason' => 'nope']],
+            'verify' => ['verify', ['barcode' => 'SAME-BARCODE']],
+        ];
+    }
+
+    /**
+     * @dataProvider labelingItemRoutes
+     */
+    public function test_labeling_item_actions_are_404_for_other_orgs_item(string $action, array $body): void
+    {
+        $bin = $this->bin($this->orgA, 'SAME-BARCODE');
+        $item = $this->workOrderItem($this->orgA, $this->userA, null, ['status' => 'shelved', 'bin_id' => $bin->id]);
+        Sanctum::actingAs($this->userB, ['*']);
+
+        $this->postJson("/api/labeling/items/{$item->id}/{$action}", $body)->assertNotFound();
+
+        $fresh = LabelingWorkOrderItem::withoutGlobalScopes()->find($item->id);
+        $this->assertSame('shelved', $fresh->status);
+        $this->assertFalse($fresh->bin_verified);
+        $this->assertNull($fresh->skip_reason);
+        $this->assertSame(0, $bin->fresh()->current_count);
+    }
+
+    public function test_scan_bin_resolves_callers_own_bin_when_barcodes_collide(): void
+    {
+        $foreignBin = $this->bin($this->orgA, 'SAME-BARCODE');
+        $ownBin = $this->bin($this->orgB, 'SAME-BARCODE');
+        $item = $this->workOrderItem($this->orgB, $this->userB);
+        Sanctum::actingAs($this->userB, ['*']);
+
+        $this->postJson("/api/labeling/items/{$item->id}/scan-bin", ['barcode' => 'SAME-BARCODE'])->assertOk();
+
+        $this->assertSame($ownBin->id, LabelingWorkOrderItem::withoutGlobalScopes()->find($item->id)->bin_id);
+        $this->assertSame(1, $ownBin->fresh()->current_count);
+        $this->assertSame(0, $foreignBin->fresh()->current_count);
+    }
+
+    public function test_scan_bin_cannot_use_a_bin_only_another_org_has(): void
+    {
+        $foreignBin = $this->bin($this->orgA, 'ONLY-A');
+        $item = $this->workOrderItem($this->orgB, $this->userB);
+        Sanctum::actingAs($this->userB, ['*']);
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->postJson("/api/labeling/items/{$item->id}/scan-bin", ['barcode' => 'ONLY-A']);
+            $this->fail('Expected the foreign bin to be unresolvable');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('No bin found', $e->getMessage());
+        }
+        $this->assertSame(0, $foreignBin->fresh()->current_count);
+        $this->assertNull(LabelingWorkOrderItem::withoutGlobalScopes()->find($item->id)->bin_id);
+    }
+
+    public function test_suggest_bin_rejects_foreign_location_id(): void
+    {
+        $foreignLocation = InventoryLocation::factory()->create(['organization_id' => $this->orgA->id]);
+        $this->bin($this->orgA, 'A-BIN', $foreignLocation->id);
+        $own = $this->product($this->orgB, $this->userB);
+        Sanctum::actingAs($this->userB, ['*']);
+
+        $res = $this->getJson('/api/labeling/suggest-bin?product_id='.$own->id.'&location_id='.$foreignLocation->id);
+        $this->assertTrue($res->status() === 422 || $res->json('success') === false);
+        $res->assertJsonMissingPath('bin');
+    }
+
+    public function test_bulk_execute_rejects_other_orgs_brand(): void
+    {
+        $own = $this->product($this->orgB, $this->userB);
+        $foreignBrand = \App\Models\Catalog\Brand::create(['organization_id' => $this->orgA->id, 'name' => 'A Brand', 'slug' => 'a-brand']);
+        $this->actingAs($this->userB);
+
+        $this->postJson('/inventory/bulk/execute', [
+            'product_ids' => [$own->id], 'operation' => 'update_brand', 'data' => ['brand_id' => $foreignBrand->id],
+        ])->assertStatus(422);
+        $this->assertSame(0, BulkOperationJob::withoutGlobalScopes()->count());
+    }
+
+    public function test_second_review_creates_no_second_intake_row(): void
+    {
+        $sub = SupplierProductSubmission::factory()->create(['organization_id' => $this->orgB->id]);
+        $this->actingAs($this->userB);
+
+        $this->post("/admin/supplier-submissions/{$sub->id}/approve")->assertRedirect();
+        $this->post("/admin/supplier-submissions/{$sub->id}/approve")->assertSessionHas('error');
+        $this->post("/admin/supplier-submissions/{$sub->id}/reject", ['review_notes' => 'late'])->assertSessionHas('error');
+
+        $this->assertSame(1, ProductIntakeQueue::withoutGlobalScopes()->count());
+        $this->assertSame(SupplierProductSubmission::STATUS_APPROVED, $sub->fresh()->status);
+
+        $rejected = SupplierProductSubmission::factory()->create(['organization_id' => $this->orgB->id]);
+        $this->post("/admin/supplier-submissions/{$rejected->id}/reject", ['review_notes' => 'bad'])->assertRedirect();
+        $this->post("/admin/supplier-submissions/{$rejected->id}/approve")->assertSessionHas('error');
+        $this->assertSame(1, ProductIntakeQueue::withoutGlobalScopes()->count());
+        $this->assertSame(SupplierProductSubmission::STATUS_REJECTED, $rejected->fresh()->status);
+    }
+
+    public function test_approve_in_org_without_team_is_a_readable_error(): void
+    {
+        $org = Organization::factory()->create(['status' => 'active']);
+        $user = User::factory()->create(['organization_id' => $org->id, 'current_team_id' => null, 'is_active' => true]);
+        OnboardingProgress::create([
+            'user_id' => $user->id, 'organization_id' => $org->id, 'started_at' => now()->subHour(), 'completed_at' => now(),
+            'current_step' => 'completed', 'steps_completed' => ['welcome', 'profile', 'organization', 'team'],
+        ]);
+        $sub = SupplierProductSubmission::factory()->create(['organization_id' => $org->id]);
+        $this->actingAs($user);
+
+        $this->post("/admin/supplier-submissions/{$sub->id}/approve")->assertRedirect()->assertSessionHas('error');
+        $this->assertSame(SupplierProductSubmission::STATUS_PENDING_REVIEW, $sub->fresh()->status);
+        $this->assertSame(0, ProductIntakeQueue::withoutGlobalScopes()->count());
     }
 }
