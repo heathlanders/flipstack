@@ -3,7 +3,7 @@
 namespace App\Services\AI;
 
 /**
- * Cleans decoded JSON written by a model that had no search tool.
+ * Decodes and cleans JSON written by a model that had no search tool.
  */
 class ModelOutput
 {
@@ -23,6 +23,80 @@ class ModelOutput
     ];
 
     protected const URL_PATTERN = '~(?:https?://|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|net|org|info|io|gov|edu|co\.uk|ca|de)/\S*~i';
+
+    /**
+     * Decode a model answer and check it against the schema it was asked for.
+     *
+     * @throws \UnexpectedValueException when the answer is not usable
+     */
+    public static function decode(?string $text, array $schema): array
+    {
+        $data = json_decode(trim((string) $text), true);
+        $problem = json_last_error() !== JSON_ERROR_NONE
+            ? 'invalid JSON: '.json_last_error_msg()
+            : self::problem($data, $schema, 'answer');
+
+        if ($problem !== null) {
+            throw new \UnexpectedValueException("Model answer rejected, {$problem}");
+        }
+
+        return $data;
+    }
+
+    /**
+     * First place where the value breaks the schema, or null when it fits.
+     */
+    protected static function problem(mixed $value, array $schema, string $path): ?string
+    {
+        $fits = match ($schema['type']) {
+            'OBJECT' => is_array($value) && ($value === [] || ! array_is_list($value)),
+            'ARRAY' => is_array($value) && array_is_list($value),
+            'BOOLEAN' => is_bool($value),
+            'INTEGER' => is_int($value),
+            default => is_string($value) && in_array($value, $schema['enum'] ?? [$value], true),
+        };
+
+        if (! $fits) {
+            return "{$path} is not a valid {$schema['type']}";
+        }
+
+        if ($schema['type'] === 'ARRAY') {
+            foreach ($value as $i => $item) {
+                if ($problem = self::problem($item, $schema['items'], "{$path}[{$i}]")) {
+                    return $problem;
+                }
+            }
+        }
+
+        if ($schema['type'] === 'OBJECT') {
+            foreach ($schema['properties'] as $key => $property) {
+                if (! isset($value[$key])) {
+                    if (in_array($key, $schema['required'] ?? [], true)) {
+                        return "{$path}.{$key} is missing";
+                    }
+
+                    continue;
+                }
+
+                if ($problem = self::problem($value[$key], $property, "{$path}.{$key}")) {
+                    return $problem;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Turn a [{name, value}] list into the name => value map the app stores.
+     */
+    public static function pairsToMap(?array $pairs): array
+    {
+        return collect($pairs)
+            ->filter(fn (array $pair) => trim($pair['name']) !== '' && trim($pair['value']) !== '')
+            ->mapWithKeys(fn (array $pair) => [trim($pair['name']) => trim($pair['value'])])
+            ->all();
+    }
 
     /**
      * Drop listings, prices, images and links the model claims to have found,

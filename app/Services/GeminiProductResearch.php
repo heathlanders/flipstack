@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Integration\IntegrationCredential;
 use App\Services\AI\ModelOutput;
+use App\Services\AI\ResponseSchema;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -109,6 +110,8 @@ class GeminiProductResearch
                     'temperature' => 0.1,
                     'topP' => 0.7,
                     'topK' => 20,
+                    'responseMimeType' => 'application/json',
+                    'responseSchema' => ResponseSchema::enrichment(),
                 ],
             ]);
 
@@ -122,15 +125,14 @@ class GeminiProductResearch
             }
 
             $content = $response->json('candidates.0.content.parts.0.text');
-            $jsonContent = $this->extractJson($content);
-            $data = json_decode($jsonContent, true);
+            $data = ModelOutput::decode($content, ResponseSchema::enrichment());
 
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                Log::error('Failed to parse Stage 2 enrichment JSON', [
-                    'error' => json_last_error_msg(),
-                ]);
-
-                return null;
+            $data['product_details']['specifications'] = ModelOutput::pairsToMap($data['product_details']['specifications'] ?? null);
+            $data['listing_optimization']['platform_specific_tips']['ebay']['item_specifics'] = ModelOutput::pairsToMap(
+                $data['listing_optimization']['platform_specific_tips']['ebay']['item_specifics'] ?? null
+            );
+            foreach ($data['component_breakdown'] ?? [] as $i => $component) {
+                $data['component_breakdown'][$i]['specs'] = ModelOutput::pairsToMap($component['specs'] ?? null);
             }
 
             // The model has no search tool: listings, prices and images are set below from eBay data only.
@@ -258,9 +260,7 @@ TASK: Using the Stage 1 identification results above, provide comprehensive list
 
 1. ENHANCED PRODUCT IDENTITY (use Stage 1 results to improve accuracy)
 2. DETAILED PRODUCT SPECIFICATIONS
-3. LISTING OPTIMIZATION for eBay/Amazon/etc
-4. COMPETITIVE ANALYSIS
-5. MARKET POSITIONING RECOMMENDATIONS
+3. LISTING OPTIMIZATION for eBay
 
 IMPORTANT: For upc and ean fields, only provide confirmed numeric digits (e.g. "012345678901"). If you cannot find a verified barcode, return an empty string "". Never return "N/A", "unknown", "varies", or any placeholder text.
 
@@ -276,17 +276,15 @@ Return in this JSON structure:
     "ean": "",
     "title": "",
     "category": "",
-    "subcategory": "",
-    "identification_confidence_boost": "Whether Stage 1 results improved confidence"
+    "subcategory": ""
   },
   "product_details": {
     "condition": "new/used/refurbished/discontinued",
     "description": "Comprehensive product description for listings",
     "key_features": ["Feature 1", "Feature 2"],
-    "specifications": {
-      "key": "value for each specification as individual entries, e.g. Processor, RAM Size, Screen Size, Storage Capacity etc.",
-      "example_format": "Use the exact eBay aspect names from the EBAY ITEM SPECIFICS section above as keys when available"
-    },
+    "specifications": [
+      {"name": "One entry per specification, e.g. Processor, RAM Size, Screen Size. Use the exact eBay aspect names from the EBAY ITEM SPECIFICS section above when available", "value": ""}
+    ],
     "weight": "",
     "dimensions": "",
     "package_contents": [],
@@ -304,51 +302,19 @@ Return in this JSON structure:
     "platform_specific_tips": {
       "ebay": {
         "best_listing_format": "fixed_price",
-        "optimal_duration": "30 days",
-        "category_suggestions": [],
-        "item_specifics": {
-          "AspectName": "value for each eBay item specific from the EBAY ITEM SPECIFICS section above"
-        }
-      },
-      "amazon": {
-        "product_category": "",
-        "required_attributes": {},
-        "search_terms": []
+        "item_specifics": [
+          {"name": "AspectName from the EBAY ITEM SPECIFICS section above", "value": ""}
+        ]
       }
     }
-  },
-  "competitive_analysis": {
-    "similar_products": [
-      {
-        "product_name": "",
-        "key_differentiators": []
-      }
-    ],
-    "market_positioning": {
-      "suggested_positioning": "",
-      "target_customer": "",
-      "unique_selling_points": []
-    },
-    "pricing_strategy": {
-      "competitive_advantage": "",
-      "pricing_recommendations": ""
-    }
-  },
-  "stage1_integration": {
-    "identification_used": true/false,
-    "confidence_improvement": "",
-    "additional_details_found": "",
-    "verification_status": "confirmed/partial/conflicted"
   }
 }
 
 CRITICAL REQUIREMENTS:
 1. Integrate Stage 1 identification results to improve accuracy
 2. Create compelling, SEO-optimized listing content
-3. Provide platform-specific optimization tips
-4. Include competitive positioning advice
-5. Enhance product details using confirmed identification
-6. If this is a complete unit, include a "component_breakdown" array (see below)
+3. Enhance product details using confirmed identification
+4. If this is a complete unit, include a "component_breakdown" array (see below)
 
 COMPLETE UNIT COMPONENT BREAKDOWN:
 If the product type is "Complete standalone product" AND it is a device/machine/system that contains removable/sellable internal components (e.g., servers, computers, networking equipment, medical devices), include a "component_breakdown" array at the root level of your JSON response. This identifies all internal parts that could be individually sold if the unit were disassembled.
@@ -359,12 +325,12 @@ For each component, provide:
 - "manufacturer": Component manufacturer
 - "quantity": How many are installed in this unit
 - "category": Component type (CPU, RAM, HDD, SSD, PSU, GPU, NIC, RAID, Chassis, Motherboard, etc.)
-- "specs": Object with key specifications (capacity, speed, form factor, interface, etc.)
+- "specs": List of {"name", "value"} entries with key specifications (capacity, speed, form factor, interface, etc.)
 
 Example for a server:
 "component_breakdown": [
-  {"name": "Intel Xeon Gold 6248 20-Core 2.5GHz", "part_number": "CD8069504194301", "manufacturer": "Intel", "quantity": 2, "category": "CPU", "specs": {"cores": 20, "speed": "2.5GHz", "socket": "LGA3647"}},
-  {"name": "Samsung 32GB DDR4-2933 ECC RDIMM", "part_number": "M393A4K40CB2-CVF", "manufacturer": "Samsung", "quantity": 8, "category": "RAM", "specs": {"capacity": "32GB", "type": "DDR4-2933", "form_factor": "RDIMM"}}
+  {"name": "Intel Xeon Gold 6248 20-Core 2.5GHz", "part_number": "CD8069504194301", "manufacturer": "Intel", "quantity": 2, "category": "CPU", "specs": [{"name": "cores", "value": "20"}, {"name": "socket", "value": "LGA3647"}]},
+  {"name": "Samsung 32GB DDR4-2933 ECC RDIMM", "part_number": "M393A4K40CB2-CVF", "manufacturer": "Samsung", "quantity": 8, "category": "RAM", "specs": [{"name": "capacity", "value": "32GB"}, {"name": "type", "value": "DDR4-2933"}]}
 ]
 
 If the product is NOT a complete unit with internal components (e.g., it is a single part, accessory, cable, or simple consumer product), omit the "component_breakdown" field entirely.
@@ -392,7 +358,7 @@ This category requires/recommends the following item specifics. You MUST populat
 
 {$ebayAspectsContext['aspects_prompt']}
 
-IMPORTANT: The "item_specifics" object in your response should use the EXACT aspect names listed above as keys, with string values. For example: {"Brand": "Dell", "Processor": "Intel Core i7-1365U", "RAM Size": "16 GB"}
+IMPORTANT: Each "item_specifics" entry must use the EXACT aspect name listed above as "name", with a string "value". For example: [{"name": "Brand", "value": "Dell"}, {"name": "RAM Size", "value": "16 GB"}]
 
 VALUE RULES (eBay enforces these -- violating them fails the listing):
 - Each value MUST be 65 characters or fewer.
@@ -659,17 +625,6 @@ SECTION;
         }
 
         return ['category' => '', 'subcategory' => ''];
-    }
-
-    /**
-     * Extract JSON from Gemini response (same as original)
-     */
-    protected function extractJson(string $content): string
-    {
-        $content = preg_replace('/```json\s*/i', '', $content);
-        $content = preg_replace('/```\s*$/i', '', $content);
-
-        return trim($content);
     }
 
     // Keep backward compatibility with original methods

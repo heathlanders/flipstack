@@ -6,6 +6,7 @@ use App\Models\Catalog\ProductIntakeQueue;
 use App\Models\Integration\IntegrationCredential;
 use App\Services\AI\ModelOutput;
 use App\Services\AI\PromptService;
+use App\Services\AI\ResponseSchema;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -490,6 +491,8 @@ EVIDENCE;
                     'temperature' => 0.1,
                     'topP' => 0.7,
                     'topK' => 20,
+                    'responseMimeType' => 'application/json',
+                    'responseSchema' => ResponseSchema::identification(),
                 ],
             ]);
 
@@ -503,24 +506,7 @@ EVIDENCE;
             }
 
             $content = $response->json('candidates.0.content.parts.0.text');
-
-            if (! $content) {
-                Log::warning('Expert identification returned empty content');
-
-                return null;
-            }
-
-            $jsonContent = $this->extractJson($content);
-            $data = json_decode($jsonContent, true);
-
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                Log::error('Failed to parse expert identification JSON', [
-                    'error' => json_last_error_msg(),
-                    'content_preview' => substr($content, 0, 500),
-                ]);
-
-                return null;
-            }
+            $data = ModelOutput::decode($content, ResponseSchema::identification());
 
             // The model has no search tool, so any source or link it lists is invented.
             $data = ModelOutput::withoutSources($data);
@@ -1005,16 +991,5 @@ PROMPT;
         }
 
         throw new \BadMethodCallException("Method {$name} not found");
-    }
-
-    /**
-     * Extract JSON from response
-     */
-    protected function extractJson(string $content): string
-    {
-        $content = preg_replace('/```json\s*/i', '', $content);
-        $content = preg_replace('/```\s*$/i', '', $content);
-
-        return trim($content);
     }
 }

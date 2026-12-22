@@ -165,6 +165,7 @@ class ResearchGroundingTest extends TestCase
                 'description' => 'Thermal receipt printer, see www.invented.example/7167 for details',
                 'technical_documentation_links' => ['invented.com/manual.pdf'],
             ],
+            'listing_optimization' => ['suggested_title' => 'NCR 7167 Receipt Printer'],
             'market_pricing' => [
                 'ebay_sold_listings' => [$invented],
                 'ebay_active_listings' => [$invented],

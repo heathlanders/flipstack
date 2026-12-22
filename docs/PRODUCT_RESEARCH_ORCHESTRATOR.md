@@ -6,6 +6,8 @@ The ProductResearchOrchestrator is the core AI-powered research engine that coor
 
 **No listings, no market data:** The Gemini calls have no search tool. Sold listings, active listings, prices, images and links are therefore never taken from model text: `App\Services\AI\ModelOutput::withoutSources()` drops those fields and strips URLs from every Stage 1 and Stage 2 response, and `market_pricing` is filled only from eBay API results. When eBay returns nothing, the item gets the manual-research template and always lands in `needs_review`.
 
+**Structured output:** Both Gemini calls send `responseMimeType: application/json` and a `responseSchema` (`App\Services\AI\ResponseSchema`). `ModelOutput::decode()` checks the answer again: a missing required field, wrong type, unknown confidence value or truncated JSON is logged and treated as no answer, which sends the item to manual research. The schema format has no free-form maps, so specifications arrive as `[{name, value}]` lists and are stored as maps.
+
 ## Table of Contents
 
 1. [Overview](#overview)
@@ -502,7 +504,6 @@ The return value of `researchWithTwoStageProcess()` varies by strategy, but alwa
     "bullet_points": ["Feature 1", "Feature 2"],
     "platform_specific_tips": { ... }
   },
-  "competitive_analysis": { ... },
 
   "stage1_identification": { ... },
   "identification_confidence": "high",
