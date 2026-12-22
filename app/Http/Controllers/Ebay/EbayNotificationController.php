@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Ebay;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\Ebay\ProcessEbayAccountDeletion;
 use App\Jobs\Ebay\ProcessEbayNotification;
 use App\Models\Integration\IntegrationCredential;
+use App\Services\Ebay\EbayNotificationSignatureVerifier;
 use App\Services\EbayConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -88,6 +90,10 @@ class EbayNotificationController extends Controller
         $rawBody = $request->getContent();
         $topic = $payload['metadata']['topic'] ?? $request->header('X-EBAY-TOPIC') ?? 'unknown';
 
+        if ($topic === 'MARKETPLACE_ACCOUNT_DELETION') {
+            return $this->handleAccountDeletion($payload, $rawBody, $signatureHeader);
+        }
+
         if ($credential) {
             $verificationToken = $credential->ebayNotificationToken;
         } else {
@@ -128,6 +134,36 @@ class EbayNotificationController extends Controller
         }
 
         ProcessEbayNotification::dispatch($credential, $topic, $payload);
+
+        return response('OK', 200);
+    }
+
+    /**
+     * MARKETPLACE_ACCOUNT_DELETION is signed with ECDSA (not the HMAC token) and is not
+     * tied to a seller credential: the deleted user is almost always a buyer.
+     */
+    protected function handleAccountDeletion(array $payload, string $rawBody, string $signatureHeader): Response
+    {
+        if (! app(EbayNotificationSignatureVerifier::class)->verify($rawBody, $signatureHeader)) {
+            Log::warning('EbayNotificationController: account deletion signature verification failed');
+
+            return response('OK', 200);
+        }
+
+        $data = $payload['notification']['data'] ?? [];
+        $username = $data['username'] ?? null;
+
+        if (! is_string($username) || $username === '') {
+            Log::warning('EbayNotificationController: account deletion payload missing username');
+
+            return response('OK', 200);
+        }
+
+        ProcessEbayAccountDeletion::dispatch(
+            $username,
+            isset($data['userId']) ? (string) $data['userId'] : null,
+            isset($payload['notification']['notificationId']) ? (string) $payload['notification']['notificationId'] : null,
+        );
 
         return response('OK', 200);
     }
